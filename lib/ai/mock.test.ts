@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { demoJobAds, demoProfile } from "@/lib/demo/data";
+import { sampleJobAds, sampleProfile } from "@/lib/testing/fixtures";
 import { mockProvider } from "./mock";
 
 vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 1000 });
@@ -7,16 +7,16 @@ vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 1000 });
 describe("mock AI provider", () => {
   it("leaves placeholders instead of inventing a company", async () => {
     const letter = await mockProvider.draftCoverLetter({
-      profile: demoProfile,
+      profile: sampleProfile,
     });
     expect(letter).toContain("[ADD: company]");
     expect(letter).toContain("Northwind Logistics");
-    expect(letter).toContain(demoProfile.fullName);
+    expect(letter).toContain(sampleProfile.fullName);
   });
 
   it("only mentions job-ad keywords the profile actually has", async () => {
     const letter = await mockProvider.draftCoverLetter({
-      profile: demoProfile,
+      profile: sampleProfile,
       company: "Helio Payments",
       keywords: ["Go", "Kubernetes", "PostgreSQL"],
     });
@@ -25,7 +25,7 @@ describe("mock AI provider", () => {
   });
 
   it("reads company and title from a job ad", async () => {
-    expect(await mockProvider.readJobAd(demoJobAds[0].text)).toEqual({
+    expect(await mockProvider.readJobAd(sampleJobAds[0].text)).toEqual({
       company: "Helio Payments",
       title: "Junior Backend Engineer",
     });
@@ -36,7 +36,7 @@ describe("mock AI provider", () => {
   });
 
   it("builds LinkedIn suggestions from profile facts", async () => {
-    const suggestions = await mockProvider.suggestLinkedin(demoProfile);
+    const suggestions = await mockProvider.suggestLinkedin(sampleProfile);
     expect(suggestions.headline).toBe(
       "Backend developer | Go · Python · TypeScript | Berlin",
     );

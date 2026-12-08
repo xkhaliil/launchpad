@@ -2,8 +2,8 @@
 
 import { ArrowRight, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
+import posthog from "posthog-js";
 import { type FormEvent, useState } from "react";
-import { ai } from "@/lib/ai/mock";
 import {
   findCliches,
   findPlaceholders,
@@ -11,11 +11,15 @@ import {
   wordCount,
 } from "@/lib/core/cover-letter";
 import { extractKeywords, matchKeywords } from "@/lib/core/keywords";
-import type { JobAd } from "@/lib/demo/data";
-import { cvText } from "@/lib/demo/selectors";
-import { newId, updateDemo, useDemo } from "@/lib/demo/store";
+import { can } from "@/lib/core/plans";
+import { draftCoverLetter, readJobAd } from "@/lib/state/ai";
+import type { JobAd } from "@/lib/state/types";
+import { cvText } from "@/lib/state/selectors";
+import { ask } from "@/lib/state/questions";
+import { newId, updateAppState, useAppState } from "@/lib/state/store";
 import { CopyButton } from "../copy-button";
 import { ScreenMotion } from "../motion";
+import { ProNote } from "../upgrade";
 import { Badge, btn, Disclosure, inputClass, PageHeader } from "../ui";
 
 /*
@@ -27,7 +31,7 @@ import { Badge, btn, Disclosure, inputClass, PageHeader } from "../ui";
 const GENERIC = "generic";
 
 function updateJob(id: string, change: Partial<JobAd>) {
-  updateDemo((state) => ({
+  updateAppState((state) => ({
     ...state,
     jobAds: state.jobAds.map((job) =>
       job.id === id ? { ...job, ...change } : job,
@@ -49,9 +53,9 @@ function AddJobAd({
     event.preventDefault();
     if (text.trim().length < 40) return;
     setBusy(true);
-    const details = await ai.readJobAd(text);
-    const id = newId("job");
-    updateDemo((state) => ({
+    const details = await readJobAd(text);
+    const id = newId();
+    updateAppState((state) => ({
       ...state,
       jobAds: [
         {
@@ -66,6 +70,7 @@ function AddJobAd({
     }));
     setBusy(false);
     setText("");
+    posthog.capture("job_ad_added");
     onAdded(id);
   };
 
@@ -189,7 +194,11 @@ function Highlighted({ text }: { text: string }) {
 }
 
 function JobDetail({ job }: { job: JobAd }) {
-  const { profile } = useDemo();
+  const { profile, plan, jobAds } = useAppState();
+  // Drafting again does not count: the job ad is already tailored.
+  const mayTailor =
+    job.tailored ||
+    can(plan, "tailoring", jobAds.filter((item) => item.tailored).length);
   const [tab, setTab] = useState<"letter" | "ad">("letter");
   const [drafting, setDrafting] = useState(false);
   const keywords = extractKeywords(job.text);
@@ -197,14 +206,14 @@ function JobDetail({ job }: { job: JobAd }) {
   const after = matchKeywords(keywords, cvText(profile, { allFacts: true }));
 
   const tailor = async () => {
+    // Drafting again replaces the letter, edits included.
+    if (job.letter?.trim() && !(await ask.replaceLetter())) return;
     setDrafting(true);
-    const letter = await ai.draftCoverLetter({
-      profile,
-      company: job.company,
-      role: job.title,
-      keywords,
-    });
-    updateJob(job.id, { tailored: true, letter });
+    const letter = await draftCoverLetter(job.id);
+    if (letter) {
+      updateJob(job.id, { tailored: true, letter });
+      posthog.capture("cover_letter_drafted", { draft_type: "tailored" });
+    }
     setDrafting(false);
     setTab("letter");
   };
@@ -224,12 +233,13 @@ function JobDetail({ job }: { job: JobAd }) {
           type="button"
           className={btn.icon}
           aria-label={`Delete ${job.title}`}
-          onClick={() =>
-            updateDemo((state) => ({
+          onClick={async () => {
+            if (!(await ask.deleteJob(job.title, job.company))) return;
+            updateAppState((state) => ({
               ...state,
               jobAds: state.jobAds.filter((item) => item.id !== job.id),
-            }))
-          }
+            }));
+          }}
         >
           <Trash2 className="size-4" aria-hidden />
         </button>
@@ -344,6 +354,11 @@ function JobDetail({ job }: { job: JobAd }) {
               {drafting ? "Drafting…" : "Draft again"}
             </button>
           </>
+        ) : !mayTailor ? (
+          <ProNote title="Tailoring is part of Pro">
+            Pro writes a CV and cover letter for this job from your profile,
+            using the ad&apos;s words. Your generic CV and letter stay free.
+          </ProNote>
         ) : (
           <div className="rounded-3xl border border-dashed border-ink/20 px-6 py-10 text-center">
             <p className="font-medium">No letter for this job yet</p>
@@ -367,13 +382,17 @@ function JobDetail({ job }: { job: JobAd }) {
 }
 
 function GenericDetail() {
-  const { profile, coverLetter } = useDemo();
+  const { coverLetter } = useAppState();
   const [drafting, setDrafting] = useState(false);
 
   const draft = async () => {
+    if (coverLetter.trim() && !(await ask.replaceLetter())) return;
     setDrafting(true);
-    const text = await ai.draftCoverLetter({ profile });
-    updateDemo((state) => ({ ...state, coverLetter: text }));
+    const text = await draftCoverLetter(null);
+    if (text) {
+      updateAppState((state) => ({ ...state, coverLetter: text }));
+      posthog.capture("cover_letter_drafted", { draft_type: "generic" });
+    }
     setDrafting(false);
   };
 
@@ -403,7 +422,7 @@ function GenericDetail() {
           value={coverLetter}
           busy={drafting}
           onChange={(text) =>
-            updateDemo((state) => ({ ...state, coverLetter: text }))
+            updateAppState((state) => ({ ...state, coverLetter: text }))
           }
         />
       </div>
@@ -412,7 +431,7 @@ function GenericDetail() {
 }
 
 export function JobsScreen() {
-  const { profile, jobAds } = useDemo();
+  const { profile, jobAds } = useAppState();
   const params = useSearchParams();
   const [selectedId, setSelectedId] = useState<string>(
     params.get("ad") ?? jobAds[0]?.id ?? GENERIC,

@@ -111,10 +111,10 @@ the most evaluation points).
 |---|---|---|
 | App | Next.js (App Router), React, TypeScript (strict) | One codebase for public pages, app, and API routes |
 | UI | Tailwind CSS + shadcn/ui | Clean, accessible defaults |
-| Database | PostgreSQL on Supabase, **EU region (Frankfurt)** | Use Drizzle ORM + SQL migrations |
-| Auth | Supabase Auth: email magic link, Google, GitHub OAuth | Sign-in only; GitHub write access is separate (GitHub App) |
+| Database | PostgreSQL on Supabase, **EU region (Frankfurt)** | **Prisma** (owner's choice, 2026-11-19) for the schema, migrations and every query, on the server only; row-level security on with no policies, so Supabase's public API reaches nothing |
+| Auth | Supabase Auth: email magic link, Google, GitHub OAuth | Sign-in only; GitHub write access is separate (a personal access token for now, the GitHub App later) |
 | GitHub write access | GitHub App (fine-grained permissions) + Octokit (`@octokit/rest`, retry + throttling plugins), REST + GraphQL | Core logic ported from gitms |
-| AI | Anthropic Claude API via `@anthropic-ai/sdk`; `zod` schemas for every AI output | Larger model for writing, smaller model for scoring/extraction; model IDs in config, not hard-coded |
+| AI | Free providers that do not train on our data: Groq first, Cloudflare Workers AI as backup, both running OpenAI's open gpt-oss models through the OpenAI-style API (`lib/server/ai/`); templates when neither answers; `zod` checks every answer (decided 2026-11-20) | gpt-oss-120b for writing, gpt-oss-20b for reading job ads; model IDs in `lib/server/ai/chat.ts` |
 | File storage | Supabase Storage, private buckets, short-lived signed URLs | Uploads, generated PDFs, images |
 | CV PDF | HTML/CSS template → PDF with headless Chrome (Playwright/Puppeteer) | Must produce real selectable text |
 | DOCX | `docx` npm library | Same content as PDF |
@@ -122,8 +122,8 @@ the most evaluation points).
 | Images | Background removal model (self-hosted, e.g. rembg/U²-Net in a worker, or a paid API if owner approves) + `sharp` for crop/resize/PNG; banners via Satori (`@vercel/og`) | |
 | Websites | Wildcard subdomain on Vercel (`*.readydev.app`), custom domains, or deploy to GitHub Pages via the GitHub App | |
 | Background jobs | Supabase queue table + worker, or Inngest/Trigger.dev (ask owner) | AI generation, PDF render, image processing, repo scans |
-| Payments | Stripe (subscriptions, coupons, invoices for universities) | Phase 4 |
-| Email | Resend or Postmark | |
+| Payments | Stripe (subscriptions, coupons, invoices for universities). Pro checkout, webhook and customer portal built 2026-11-19 | Phase 4 |
+| Email | Resend (`lib/server/email/`, designs in `lib/email/`); Supabase's sign-in emails go through it via the Send Email hook (`/api/auth/email`) | Decided 2026-11-20 |
 | Analytics | PostHog EU cloud | |
 | Testing | Vitest (unit/integration), Playwright (E2E) | |
 | Hosting | Vercel (EU functions where possible) | |
@@ -144,7 +144,7 @@ the most evaluation points).
   /consistency            cross-platform comparison
   /linkedin               field suggestions, banner + photo specs
 /packages/templates       CV templates, website templates, banner templates
-/packages/db              Drizzle schema, migrations, seed data
+/prisma                   Prisma schema and migrations (prisma.config.ts at the root)
 /workers                  background jobs (PDF, images, AI, scans)
 /tests                    e2e (Playwright)
 plan.md                   this file
@@ -155,8 +155,8 @@ plan.md                   this file
 ```
 NEXT_PUBLIC_APP_URL=
 NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SECRET_KEY=
 DATABASE_URL=
 ANTHROPIC_API_KEY=
 AI_MODEL_WRITER=claude-sonnet-5-5
@@ -276,20 +276,26 @@ current-role line ("Software Engineer @ Hounder AI · Co-Founder @ Devoxys") and
 icons. Expected suggestions: add a featured-projects section; flag the title mismatch
 "Full-stack dev" vs "Software Engineer" for the consistency checker.
 
-**Built so far (demo, 2026-11-18).** gitms's pipeline is ported and runs on an example
-account with the mock AI, nothing sent to GitHub:
+**Built so far (2026-11-19).** gitms's pipeline is ported and runs on the student's real
+GitHub account, connected with a personal access token:
 - Pure, tested rules in `lib/core/github/`: audit and health score, file facts, evidence
   helpers, manifest parsers, GitHub limits and cleanup, dry-run call plan, and the prompt
   for a real provider. Ported from gitms (MIT).
-- The pipeline on demo data: `lib/demo/github.ts`, `lib/demo/github-data.ts`.
+- Server side in `lib/server/github/`: the REST client, reading repos and evidence, the
+  token encryption, and every write (`service.ts`), behind the actions in
+  `app/actions/github.ts`. Scans, proposals (with `old_value` for Undo) and apply runs
+  are stored in `github_repos`, `github_changes` and `github_connections`.
 - The screens: `components/app/screens/github*.tsx`.
-- The flow: scan → account numbers and "Fix these first" → select and draft → Review
-  (approve, edit, skip; repo page with evidence, reasoning, unknowns and
-  regenerate-with-correction) → Apply with dry run on by default → Undo.
+- The flow: connect → scan → account numbers and "Fix these first" → select and draft →
+  Review (approve, edit, skip; repo page with evidence, reasoning, unknowns and
+  regenerate-with-correction) → Apply with dry run on by default → Undo (refused if the
+  README changed on GitHub since).
+- Drafts are written by the AI (Groq, then Cloudflare) with gitms's prompt and evidence rule;
+  the templates write them when no AI is set up or none answers.
 - One difference from gitms: a near-empty repo is reported as "not enough code" before
   the "already has a README" rule.
-- Still to build with the backend: the GitHub App and real API client, the profile README,
-  pins, the profile photo step and clean-up suggestions.
+- Still to build: the GitHub App (replacing the token), the profile README, pins, the
+  profile photo step and clean-up suggestions.
 
 ### 6.2 CV builder (PDF) + ATS checker
 
@@ -472,6 +478,18 @@ one click per decision. Rules for every screen:
 ## 8. Security, privacy and GDPR (mandatory)
 - All data and files in the EU. Data processing agreements with every provider.
 - Student data is **never** used to train models. State it in the privacy policy.
+- AI providers (2026-11-20): Groq (services agreement §4.2: may not use inputs or outputs
+  for training; turn on Zero Data Retention) and Cloudflare Workers AI ("does not use
+  Customer Content … to train AI models"). Both are US companies: name them as
+  subprocessors in the privacy policy and accept their DPAs. Only what a draft needs is
+  sent: no email, phone, links or name (`lib/core/ai-facts.ts`). Ruled out: Gemini's free
+  tier (trains on data, and its terms allow only the paid service for EU users),
+  OpenRouter's free models, and Mistral's free plan (trains unless opted out).
+- Students may use their own Claude, OpenAI or Gemini key instead (2026-11-20). The key is
+  checked with its company, stored encrypted (AES-256-GCM, never hashed: the app must send
+  it), shown only as its last four characters, and decrypted on the server for one request.
+  With their own key, drafts go only to that company, never to Launchpad's providers.
+  Settings warns that Gemini's free tier may use data to improve Google's products.
 - Row Level Security on every user table; server routes verify ownership again.
 - GitHub tokens encrypted with AES-256-GCM; key from env; rotate-able.
 - Private storage buckets; signed URLs ≤ 5 min; no public file listing.
@@ -487,10 +505,21 @@ one click per decision. Rules for every screen:
 | Plan | Price (proposal) | Limits |
 |---|---|---|
 | Free | €0 | Full profile, 1 CV, 3 ATS checks/month, documents checklist, basic consistency check, GitHub audit (read-only) + 3 repo proposals, website with badge |
-| Pro | €9/month or €49/year | Unlimited tailored CVs/letters and ATS checks, full GitHub manager, LinkedIn studio, website without badge, merged PDF |
+| Pro | €5/month (owner, 2026-11-19); no yearly price yet | Unlimited tailored CVs/letters and ATS checks, full GitHub manager, LinkedIn studio, website without badge, merged PDF |
 | University | Per-student licence | Pro for all students + career-service dashboard |
 
 Implement gating with one `can(user, feature)` helper; limits in config.
+
+**Built (2026-11-19).** Prices and Free limits live in `lib/core/plans.ts` (`can()`,
+`PRO_PRICE`, `FREE_LIMITS`). Stripe Checkout and the customer portal run on Stripe's own
+pages; `lib/server/billing.ts` copies the subscription into `users` after checkout and on
+every webhook (`/api/stripe/webhook`), so only Stripe can set the plan. Stripe's product
+and price are created from `PRO_PRICE` on the first checkout (lookup key
+`launchpad_pro_monthly`); changing the price makes a new one and existing subscribers keep
+theirs. Enforced today: Free drafts 3 GitHub repos and cannot write repo changes to GitHub
+(the dry run stays free); tailored CV and letter per job ad is Pro (UI check until AI calls
+move to the server). Not gated yet: ATS checks per month, LinkedIn studio, website badge,
+merged PDF (the last two are not built).
 AI cost target: < 20% of Pro revenue per active user (gitms README estimates ~$0.07/repo
 on Sonnet, ~$0.18/repo on Opus — measure real numbers in beta).
 
@@ -528,7 +557,7 @@ on Sonnet, ~$0.18/repo on Opus — measure real numbers in beta).
 
 ### Phase 1 — Foundation + MVP (weeks 4–12)
 - [ ] Monorepo setup (structure in section 4), CI (lint, types, tests), preview deploys
-- [ ] Supabase project (EU), Drizzle schema + migrations for section 5, RLS policies
+- [x] Supabase project, Prisma schema + migrations for section 5, RLS on every table (region still to confirm: EU)
 - [ ] Auth (email, Google, GitHub) + onboarding flow
 - [ ] Profile editor + import from CV PDF / LinkedIn PDF (AI extraction → review screen)
 - [ ] AI layer: client, model config, zod schemas, retries, caching, `ai_usage`, mock mode
@@ -555,7 +584,7 @@ end to end, with all E2E tests green.
 **Gate 3:** ≥ 60% of beta users finish a CV; AI cost per active user known.
 
 ### Phase 3 — Launch v1 (weeks 19–26)
-- [ ] Stripe plans + feature gating (section 9)
+- [x] Stripe plans + feature gating (section 9): Pro checkout, webhook, portal; GitHub and tailoring limits (2026-11-19)
 - [ ] Website: custom domains, GitHub Pages deploy, 2 more templates
 - [ ] University plan: admin dashboard (aggregate progress only, no private documents)
 - [ ] Blog/guides, SEO, Open Graph images
@@ -581,7 +610,7 @@ German-language CVs (Lebenslauf, Anschreiben) · Chrome extension for job ads.
 
 ## 14. Open questions (ask the owner; do not assume)
 - [ ] Final product name and domain.
-- [ ] AI provider: the owner wants a cheaper or free one instead of Anthropic. Check its terms first: some free tiers allow training on submitted data, which section 8 forbids for student data.
+- [x] AI provider: Groq, then Cloudflare Workers AI (free tiers whose terms forbid training; see section 8). Decided 2026-11-20 from the owner's list of free AI APIs.
 - [ ] What replaces Gate 1 (30+ on the waitlist) now that there is no waitlist.
 - [ ] Background removal: self-hosted model or paid API?
 - [ ] Job queue: Supabase table + worker, Inngest, or Trigger.dev?
@@ -609,6 +638,16 @@ German-language CVs (Lebenslauf, Anschreiben) · Chrome extension for job ads.
 | 2026-11-18 | App layout: light sidebar that can collapse to an icon rail (choice remembered in the browser), with a number beside each screen (profile %, ATS score, changes to review…); a top bar with the breadcrumb, live metrics (readiness and its change, ATS, applications, to review, documents) and search; Ctrl/⌘ K search palette; on phones a bottom tab bar with badges and a "More" sheet for the other screens. Screen list and their numbers come from one place, `components/app/nav.ts` | Owner rejected the dark sidebar ("everything looks the same") and asked for numeric data in a top or bottom bar, laid out like a real app |
 | 2026-11-18 | UX architecture (section 7.1): one Review queue and panel for every suggestion; Evaluation merged into Home and Cover letters into Applications (8 screens in "Apply" and "Get found" groups); every screen on one skeleton with fewer cards and less text; the top bar keeps readiness and the Review count, the phone tab bar gets Review in the middle | Owner: the app felt hard to use, with "a lot of cards in my face and a lot of text"; asked for "the best user experience with the easiest way to interact" |
 | 2026-11-18 | GitHub module built from gitms (section 6.1): scan, audit, evidence-based drafts, review, dry run, apply, undo; runs on an example account and the mock AI until the GitHub App and a provider exist. AI interface gained `draftRepo` | Owner asked for the same functionality as gitms in the GitHub section |
+| 2026-11-19 | Supabase project connected: `@supabase/ssr` helpers in `lib/supabase/` (server, browser, session refresh) and a root `proxy.ts` (Next 16's name for middleware). New key names: `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` replace the anon and service-role keys. Screens still use demo data | Owner set up the Supabase project; Supabase renamed its keys |
+| 2026-11-19 | Prisma for the schema, migrations and all data access, replacing Drizzle. Tables follow section 5 (`prisma/schema.prisma`); the migration enables RLS with no policies on every table, and only server code (server actions, `/api/state`) queries them, scoped to the signed-in user | Owner: "use prisma for the schema and for everything from now on" |
+| 2026-11-19 | Demo data removed: the app runs on the student's own data in Postgres. Sign-in is a Supabase email link (plus GitHub/Google once enabled); new accounts start empty and go through a two-step onboarding. The browser keeps a copy of the data and saves changes a moment later (`lib/state/store.ts` → `saveAppState`) | Owner: "remove the mock data and make the app work with the database" |
+| 2026-11-19 | GitHub connects with a personal access token (encrypted with AES-256-GCM, `TOKEN_ENCRYPTION_KEY`) and scans, drafts, applies and undoes on the real account, with gitms's safety rules. The GitHub App replaces the token later | Owner chose token connection for now |
+| 2026-11-19 | Uploaded documents go to a private Supabase Storage bucket (S3-compatible), through one-time signed upload links; files are compressed in the browser first (images to WebP at 1800 px, PDFs rewritten losslessly). Swapping to AWS S3 means reimplementing `lib/server/storage.ts` | Owner: "use S3 buckets for large media and reduce their size to the maximum" |
+| 2026-11-19 | Pro costs €5 a month, paid through Stripe Checkout; Stripe is the source of truth for the plan (webhook plus a check when the student comes back from Stripe). Pro stays on while Stripe retries a failed card (`past_due`) | Owner: "make it 5 euro a month" |
+| 2026-12-07 | Nine website designs, each its own layout and typeface (components/sites/): Editorial, Terminal, Studio, Magazine, Timeline, Bento, Aurora, Résumé, Split; picked from live thumbnails, previewed at desktop or phone width (container queries). Every onboarded student gets a public address /portfolio/<name>-<4 digits> (websites.slug, unique, made once, never changed); the page is live only after Publish and a 404 otherwise; it is cached and refreshed on every save; the phone number is never shown publicly. Subdomains are no longer used | Owner: "make every design unique, premium and professional" and "every user has a link to his website: /portfolio/username+uniqueNumber" |
+| 2026-11-20 | Email goes through Resend in Launchpad's design (warm paper, white card, accent button; tables and inline styles; system fonts). Supabase's sign-in, sign-up, email-change, code and security emails come through its Send Email hook and link to `/auth/callback` with a token the server verifies (works on any device). Launchpad also sends a welcome after onboarding and a thank-you when Pro starts, after the response and with idempotency keys. Students only get emails once a domain is verified in Resend | Owner: "implement Resend with a really nice email template design" |
+| 2026-11-20 | Students can bring their own AI key (Claude through Anthropic's SDK, OpenAI, Gemini), add it in Settings and switch AI from the top bar. Keys are encrypted with AES-256-GCM rather than bcrypt, because a hashed key could not be sent to the provider. Models offered: Claude Opus 5.5 (default), Sonnet 5.5, Haiku 5.5; GPT-6.2 Sol (default), Astra, GPT-6 Luna; Gemini 4 Hydrogen (default), Carbon, 3.5 Flash-Lite, limited to what the key can use. Claude requests use structured outputs and server-side refusal fallback (not on Haiku) | Owner: "add Anthropic, OpenAI and Gemini fields where the user can paste the key … and switch AI providers in the navbar" |
+| 2026-11-20 | AI runs on free providers that do not train on what we send: Groq first, Cloudflare Workers AI when Groq is busy or a request is too big for its free tier, templates when neither answers. Every draft is written on the server from the saved profile; a draft that uses a number not in the student's facts is asked again, then replaced by the template. LinkedIn texts are written on request and stored (`linkedin_studio.ai_texts`) | Owner: "we can use whatever we want from these free APIs" (github.com/xkhaliil/free-ai-apis); section 8 forbids training on student data |
 
 ---
 

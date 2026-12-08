@@ -11,8 +11,9 @@ import type { Profile } from "@/lib/core/types";
  *   features. Unknown details become placeholders such as "[ADD: company]".
  * - Never send student data to a provider whose terms allow training on it.
  *
- * Today only the mock provider exists (mock.ts). It builds every draft from
- * templates and the profile, so the UI works with no API key and no cost.
+ * The real writing runs on the server (lib/server/ai/): Groq, then
+ * Cloudflare Workers AI. The templates in mock.ts write a draft when no AI
+ * is set up or none answers, so the app works with no API key and no cost.
  */
 
 export type LinkedinSuggestions = {

@@ -59,10 +59,14 @@ function same(field: ConsistencyField, a: string, b: string): boolean {
   if (EXACT.includes(field)) return a.trim() === b.trim();
   const left = normalise(a);
   const right = normalise(b);
-  // "Berlin" and "Berlin, Germany" describe the same place.
   return (
     left === right ||
-    (field === "location" && (left.startsWith(right) || right.startsWith(left)))
+    // "Berlin" and "Berlin, Germany" describe the same place.
+    (field === "location" &&
+      (left.startsWith(right) || right.startsWith(left))) ||
+    // A headline elsewhere may add skills after the role:
+    // "Backend developer · Go, Python · Berlin" still says the same thing.
+    (field === "headline" && left.startsWith(`${right} `))
   );
 }
 

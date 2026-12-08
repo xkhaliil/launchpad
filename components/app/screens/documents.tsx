@@ -5,23 +5,34 @@ import {
   ArrowUp,
   Check,
   CircleDashed,
+  ExternalLink,
   FileUp,
   Trash2,
 } from "lucide-react";
+import posthog from "posthog-js";
 import { useState } from "react";
-import { type DocType, docSpecs, standardFileName } from "@/lib/demo/data";
-import { requiredDocs } from "@/lib/demo/selectors";
-import { updateDemo, useDemo } from "@/lib/demo/store";
+import { ACCEPTED, formatBytes } from "@/lib/compress";
+import { type DocType, docSpecs } from "@/lib/state/catalog";
+import {
+  openDocument,
+  removeDocument,
+  uploadDocument,
+} from "@/lib/state/documents";
+import { requiredDocs } from "@/lib/state/selectors";
+import { ask } from "@/lib/state/questions";
+import { updateAppState, useAppState } from "@/lib/state/store";
 import { ScreenMotion } from "../motion";
 import { btn, DemoNote, Disclosure, listClass, PageHeader } from "../ui";
 
-const MAX_BYTES = 10 * 1024 * 1024;
-const ACCEPT = ["application/pdf", "image/jpeg", "image/png"];
+/** Before compression; large scans shrink a lot. */
+const MAX_INPUT_BYTES = 40 * 1024 * 1024;
 
 export function DocumentsScreen() {
-  const state = useDemo();
-  const { profile, documents, nonEu } = state;
+  const state = useAppState();
+  const { documents, nonEu } = state;
   const [error, setError] = useState<string | null>(null);
+  // What each row is doing right now ("Compressing…"), by document type.
+  const [busy, setBusy] = useState<Partial<Record<DocType, string>>>({});
   const [order, setOrder] = useState<string[]>([]);
   const [mergedNote, setMergedNote] = useState(false);
 
@@ -48,21 +59,60 @@ export function DocumentsScreen() {
     setOrder(next);
   };
 
-  const upload = (type: DocType, file: File | undefined) => {
+  const labelOf = (type: DocType) =>
+    docSpecs.find((spec) => spec.type === type)?.label ?? "document";
+
+  const setStep = (type: DocType, step: string | null) =>
+    setBusy((current) => {
+      const next = { ...current };
+      if (step) next[type] = step;
+      else delete next[type];
+      return next;
+    });
+
+  const upload = async (type: DocType, file: File | undefined) => {
     if (!file) return;
-    if (!ACCEPT.includes(file.type)) {
-      setError(`${file.name}: only PDF, JPG and PNG files.`);
+    if (!ACCEPTED.includes(file.type)) {
+      setError(`${file.name}: only PDF, JPG, PNG and WebP files.`);
       return;
     }
-    if (file.size > MAX_BYTES) {
-      setError(`${file.name} is larger than 10 MB.`);
+    if (file.size > MAX_INPUT_BYTES) {
+      setError(`${file.name} is larger than 40 MB.`);
       return;
     }
     setError(null);
-    updateDemo((s) => ({
-      ...s,
-      documents: { ...s.documents, [type]: file.name },
-    }));
+    const current = documents[type];
+    const replacing = Boolean(current);
+    // The file already there is deleted when the new one is stored.
+    if (
+      current &&
+      !(await ask.replaceDocument(
+        labelOf(type),
+        current.standardName,
+        file.name,
+      ))
+    ) {
+      return;
+    }
+    await uploadDocument(type, file, (step) => setStep(type, step));
+    setStep(type, null);
+    posthog.capture("document_uploaded", {
+      document_type: type,
+      replacing,
+    });
+  };
+
+  const remove = async (type: DocType) => {
+    const current = documents[type];
+    if (
+      current &&
+      !(await ask.deleteDocument(labelOf(type), current.standardName))
+    ) {
+      return;
+    }
+    setStep(type, "Removing…");
+    await removeDocument(type);
+    setStep(type, null);
   };
 
   return (
@@ -92,7 +142,8 @@ export function DocumentsScreen() {
       ) : null}
       {mergedNote ? (
         <DemoNote>
-          Merging needs the backend. In the demo only file names are kept.
+          Merging into one PDF comes next. Your files are stored and can be
+          opened one by one.
         </DemoNote>
       ) : null}
 
@@ -100,6 +151,7 @@ export function DocumentsScreen() {
         <ul className={listClass}>
           {specs.map((spec) => {
             const file = documents[spec.type];
+            const step = busy[spec.type];
             return (
               <li
                 key={spec.type}
@@ -129,12 +181,17 @@ export function DocumentsScreen() {
                     ) : null}
                   </span>
                   <span className="block truncate text-sm text-ink-muted">
-                    {file ? (
+                    {step ? (
+                      <span aria-live="polite">{step}</span>
+                    ) : file ? (
                       <>
-                        Saved as{" "}
                         <span className="font-mono text-xs text-ink">
-                          {standardFileName(profile.fullName, spec.label)}
-                        </span>
+                          {file.standardName}
+                        </span>{" "}
+                        · {formatBytes(file.size)}
+                        {file.size < file.originalSize
+                          ? ` (from ${formatBytes(file.originalSize)})`
+                          : ""}
                       </>
                     ) : (
                       spec.description
@@ -143,33 +200,40 @@ export function DocumentsScreen() {
                 </span>
                 <span className="ml-auto flex items-center gap-1">
                   {file ? (
-                    <button
-                      type="button"
-                      className={btn.icon}
-                      aria-label={`Remove ${spec.label}`}
-                      onClick={() =>
-                        updateDemo((s) => {
-                          const next = { ...s.documents };
-                          delete next[spec.type];
-                          return { ...s, documents: next };
-                        })
-                      }
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className={btn.icon}
+                        aria-label={`Open ${spec.label}`}
+                        disabled={Boolean(step)}
+                        onClick={() => void openDocument(spec.type)}
+                      >
+                        <ExternalLink className="size-4" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        className={btn.icon}
+                        aria-label={`Remove ${spec.label}`}
+                        disabled={Boolean(step)}
+                        onClick={() => void remove(spec.type)}
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    </>
                   ) : null}
                   <label
-                    className={`${file || !spec.required ? btn.small : `${btn.primary} h-9`} cursor-pointer`}
+                    className={`${file || !spec.required ? btn.small : `${btn.primary} h-9`} ${step ? "pointer-events-none opacity-45" : "cursor-pointer"}`}
                   >
                     <FileUp className="size-4" aria-hidden />
                     {file ? "Replace" : "Upload"}
                     <span className="sr-only"> {spec.label}</span>
                     <input
                       type="file"
-                      accept=".pdf,.jpg,.jpeg,.png"
+                      accept=".pdf,.jpg,.jpeg,.png,.webp"
                       className="sr-only"
+                      disabled={Boolean(step)}
                       onChange={(e) => {
-                        upload(spec.type, e.target.files?.[0]);
+                        void upload(spec.type, e.target.files?.[0]);
                         e.target.value = "";
                       }}
                     />
@@ -186,7 +250,7 @@ export function DocumentsScreen() {
             className="size-4 accent-[var(--color-accent)]"
             checked={nonEu}
             onChange={(e) =>
-              updateDemo((s) => ({ ...s, nonEu: e.target.checked }))
+              updateAppState((s) => ({ ...s, nonEu: e.target.checked }))
             }
           />
           I need a visa or work permit (non-EU)

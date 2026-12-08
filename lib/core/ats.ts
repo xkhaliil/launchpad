@@ -181,7 +181,10 @@ export function checkCv(profile: Profile): CvReport {
       label: "Most bullets include a measurable result",
       passed: bullets.length > 0 && noResult.length / bullets.length <= 0.25,
       severity: "medium",
-      fix: `Add a result (a number, a percentage, a time saved) to ${noResult.length} bullet${noResult.length === 1 ? "" : "s"}.`,
+      fix:
+        bullets.length === 0
+          ? "Add bullet points to your experience or projects, each with a result."
+          : `Add a result (a number, a percentage, a time saved) to ${noResult.length} bullet${noResult.length === 1 ? "" : "s"}.`,
     },
     {
       id: "links",

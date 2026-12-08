@@ -1,13 +1,20 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, FileUp } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import posthog from "posthog-js";
+import { useEffect, useState } from "react";
 import type { ExperienceLevel } from "@/lib/core/types";
-import { updateDemo, useDemo } from "@/lib/demo/store";
+import {
+  flushSaves,
+  updateAppState,
+  useAppState,
+  useSyncStatus,
+} from "@/lib/state/store";
 import { APP_NAME } from "@/lib/site";
-import { btn, DemoNote, Field, inputClass } from "../ui";
+import { toLogin } from "@/lib/state/navigate";
+import { btn, Field, inputClass } from "../ui";
 
 const roles = [
   "Backend developer",
@@ -16,43 +23,69 @@ const roles = [
   "Data engineer",
   "Mobile developer",
 ];
-const steps = ["Your goal", "Import", "Review"];
+const steps = ["Your goal", "About you"];
 
+/** The first visit after signing up: two short steps, then the dashboard. */
 export function OnboardingScreen() {
+  const status = useSyncStatus();
+
+  useEffect(() => {
+    if (status.phase === "signed-out") toLogin("/onboarding");
+  }, [status.phase]);
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-paper">
+      {status.phase === "ready" ? (
+        <OnboardingSteps />
+      ) : (
+        <div className="mx-auto w-full max-w-3xl px-5 pt-24" aria-busy="true">
+          <div className="h-64 animate-pulse rounded-4xl bg-ink/5" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OnboardingSteps() {
   const router = useRouter();
-  const { profile } = useDemo();
+  const { profile, account } = useAppState();
   const [step, setStep] = useState(0);
   const [role, setRole] = useState(profile.targetRole);
   const [level, setLevel] = useState<ExperienceLevel>(profile.experienceLevel);
   const [location, setLocation] = useState(profile.location);
-  const [file, setFile] = useState<string | null>(null);
-  const [reading, setReading] = useState(false);
+  const [fullName, setFullName] = useState(profile.fullName);
+  const [headline, setHeadline] = useState(profile.headline);
+  const [github, setGithub] = useState(profile.links.github ?? "");
+  const [linkedin, setLinkedin] = useState(profile.links.linkedin ?? "");
+  const [saving, setSaving] = useState(false);
 
-  const read = () => {
-    setReading(true);
-    // Stands in for AI extraction of the uploaded PDF (plan.md, section 3).
-    setTimeout(() => {
-      setReading(false);
-      setStep(2);
-    }, 1400);
-  };
-
-  const finish = () => {
-    updateDemo((state) => ({
+  const finish = async () => {
+    setSaving(true);
+    updateAppState((state) => ({
       ...state,
       onboarded: true,
       profile: {
         ...state.profile,
-        targetRole: role.trim() || state.profile.targetRole,
+        fullName: fullName.trim(),
+        headline: headline.trim() || role.trim(),
+        targetRole: role.trim(),
         experienceLevel: level,
-        location,
+        location: location.trim(),
+        email: state.profile.email || account.email,
+        links: {
+          ...state.profile.links,
+          ...(github.trim() ? { github: github.trim() } : {}),
+          ...(linkedin.trim() ? { linkedin: linkedin.trim() } : {}),
+        },
       },
     }));
+    await flushSaves();
+    posthog.capture("onboarding_completed");
     router.push("/dashboard");
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-paper">
+    <>
       <header className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between px-5">
         <Link
           href="/"
@@ -69,7 +102,7 @@ export function OnboardingScreen() {
         id="main"
         className="mx-auto w-full max-w-3xl flex-1 px-5 pt-6 pb-16"
       >
-        <ol className="mb-8 grid grid-cols-3 gap-2" aria-label="Progress">
+        <ol className="mb-8 grid grid-cols-2 gap-2" aria-label="Progress">
           {steps.map((label, index) => (
             <li key={label}>
               <span
@@ -132,6 +165,7 @@ export function OnboardingScreen() {
                   </label>
                   <Field
                     label="Location"
+                    placeholder="City, Country"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
                   />
@@ -148,35 +182,43 @@ export function OnboardingScreen() {
                 </button>
               </div>
             </>
-          ) : null}
-
-          {step === 1 ? (
+          ) : (
             <>
               <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">
-                Import what you already have
+                About you
               </h1>
               <p className="mt-2 text-ink-muted">
-                Upload your current CV or your LinkedIn &quot;Save to PDF&quot;
-                export. We fill in your profile and you check it.
+                The basics of your profile. You add experience, projects and
+                skills next, in Profile.
               </p>
-              <label className="mt-8 flex cursor-pointer flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-line bg-paper px-6 py-12 text-center transition-colors hover:border-accent">
-                <FileUp className="size-8 text-accent" aria-hidden />
-                <span className="font-medium">{file ?? "Choose a PDF"}</span>
-                <span className="text-sm text-ink-muted">
-                  CV or LinkedIn export, up to 10 MB
-                </span>
-                <input
-                  type="file"
-                  accept="application/pdf"
-                  className="sr-only"
-                  onChange={(e) => setFile(e.target.files?.[0]?.name ?? null)}
+              <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field
+                  label="Full name"
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
                 />
-              </label>
-              <div className="mt-4">
-                <DemoNote>
-                  Demo: the file is not read or sent anywhere. The example
-                  profile is used instead.
-                </DemoNote>
+                <Field
+                  label="Headline"
+                  hint="Optional"
+                  placeholder={role || "Backend developer"}
+                  value={headline}
+                  onChange={(e) => setHeadline(e.target.value)}
+                />
+                <Field
+                  label="GitHub"
+                  hint="Optional"
+                  placeholder="github.com/you"
+                  value={github}
+                  onChange={(e) => setGithub(e.target.value)}
+                />
+                <Field
+                  label="LinkedIn"
+                  hint="Optional"
+                  placeholder="linkedin.com/in/you"
+                  value={linkedin}
+                  onChange={(e) => setLinkedin(e.target.value)}
+                />
               </div>
               <div className="mt-10 flex flex-wrap justify-between gap-2">
                 <button
@@ -186,79 +228,20 @@ export function OnboardingScreen() {
                 >
                   <ArrowLeft className="size-4" aria-hidden /> Back
                 </button>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={btn.secondary}
-                    onClick={read}
-                    disabled={reading}
-                  >
-                    Use example data
-                  </button>
-                  <button
-                    type="button"
-                    className={btn.primary}
-                    onClick={read}
-                    disabled={!file || reading}
-                  >
-                    {reading ? "Reading your file…" : "Import"}
-                  </button>
-                </div>
-              </div>
-            </>
-          ) : null}
-
-          {step === 2 ? (
-            <>
-              <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">
-                Check your profile
-              </h1>
-              <p className="mt-2 text-ink-muted">
-                This is what we found. You can change anything later in Profile.
-              </p>
-              <dl className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {[
-                  ["Name", profile.fullName],
-                  ["Headline", profile.headline],
-                  ["Target role", role],
-                  ["Location", location],
-                  ["Experience", `${profile.experiences.length} entries`],
-                  ["Projects", `${profile.projects.length} entries`],
-                  [
-                    "Education",
-                    profile.educations.map((e) => e.school).join(", "),
-                  ],
-                  ["Skills", `${profile.skills.length} skills`],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-2xl bg-paper p-4">
-                    <dt className="text-sm text-ink-muted">{label}</dt>
-                    <dd className="mt-0.5 flex items-center gap-2 font-medium">
-                      <Check
-                        className="size-4 shrink-0 text-success"
-                        aria-hidden
-                      />
-                      <span className="min-w-0 truncate">{value}</span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="mt-10 flex flex-wrap justify-between gap-2">
                 <button
                   type="button"
-                  className={btn.ghost}
-                  onClick={() => setStep(1)}
+                  className={btn.accent}
+                  onClick={finish}
+                  disabled={!fullName.trim() || saving}
                 >
-                  <ArrowLeft className="size-4" aria-hidden /> Back
-                </button>
-                <button type="button" className={btn.accent} onClick={finish}>
-                  Go to my dashboard{" "}
+                  {saving ? "Saving…" : "Go to my dashboard"}{" "}
                   <ArrowRight className="size-4" aria-hidden />
                 </button>
               </div>
             </>
-          ) : null}
+          )}
         </div>
       </main>
-    </div>
+    </>
   );
 }

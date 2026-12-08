@@ -6,20 +6,24 @@ afterEach(() => {
 });
 
 describe("getCurrentUser", () => {
-  it("returns nobody while sign-in is not built", async () => {
-    vi.stubEnv("MOCK_USER_NAME", "");
+  it("returns nobody when sign-in is not configured", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("LAUNCHPAD_DEV_USER_ID", "");
     expect(await getCurrentUser()).toBeNull();
   });
 
-  it("returns the mock user in development", async () => {
+  it("names a signed-in user by their email until they have a profile", async () => {
     vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("MOCK_USER_NAME", "  Ada Lovelace ");
-    expect(await getCurrentUser()).toEqual({ name: "Ada Lovelace" });
+    vi.stubEnv("LAUNCHPAD_DEV_USER_ID", "00000000-0000-4000-8000-000000000001");
+    vi.stubEnv("LAUNCHPAD_DEV_USER_EMAIL", "ada@example.com");
+    vi.stubEnv("DATABASE_URL", "");
+    expect(await getCurrentUser()).toEqual({ name: "ada", avatarUrl: null });
   });
 
-  it("ignores the mock user in production", async () => {
+  it("never uses the development sign-in in production", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("MOCK_USER_NAME", "Ada Lovelace");
+    vi.stubEnv("LAUNCHPAD_DEV_USER_ID", "00000000-0000-4000-8000-000000000001");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     expect(await getCurrentUser()).toBeNull();
   });
 });

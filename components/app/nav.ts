@@ -10,7 +10,7 @@ import {
   Settings,
   UserRound,
 } from "lucide-react";
-import type { AppMetrics } from "@/lib/demo/selectors";
+import type { AppMetrics } from "@/lib/state/selectors";
 
 /** How a number next to a nav item should read. */
 export type NavValue = {

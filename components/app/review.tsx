@@ -15,15 +15,16 @@ import {
   useState,
 } from "react";
 import type { LinkedinSuggestions } from "@/lib/ai/provider";
-import { ai } from "@/lib/ai/mock";
 import {
   matchProfileValue,
   replaceBullet,
   setLinkedinDone,
-} from "@/lib/demo/actions";
-import { setBioStatus, updateProposal } from "@/lib/demo/github";
-import { evaluation } from "@/lib/demo/selectors";
-import { useDemo } from "@/lib/demo/store";
+} from "@/lib/state/actions";
+import { setBioStatus, updateProposal } from "@/lib/state/github";
+import { linkedinTexts } from "@/lib/state/linkedin";
+import { evaluation } from "@/lib/state/selectors";
+import { ask } from "@/lib/state/questions";
+import { useAppState } from "@/lib/state/store";
 import {
   pendingSuggestions,
   readyToAccept,
@@ -31,7 +32,7 @@ import {
   REVIEW_FOR,
   type ReviewArea,
   type Suggestion,
-} from "@/lib/demo/suggestions";
+} from "@/lib/state/suggestions";
 import { Markdown } from "./markdown";
 import { CountUp } from "./motion";
 import { btn, Disclosure } from "./ui";
@@ -82,24 +83,18 @@ function acceptLabel(suggestion: Suggestion) {
 }
 
 export function ReviewProvider({ children }: { children: ReactNode }) {
-  const state = useDemo();
+  const state = useAppState();
   const pathname = usePathname();
-  const [linkedin, setLinkedin] = useState<LinkedinSuggestions | null>(null);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const [session, setSession] = useState<Session | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const opener = useRef<HTMLElement | null>(null);
 
-  // LinkedIn text comes from the AI provider, once per profile version.
-  useEffect(() => {
-    let cancelled = false;
-    ai.suggestLinkedin(state.profile).then((result) => {
-      if (!cancelled) setLinkedin(result);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [state.profile]);
+  // LinkedIn's texts: the AI's once written, otherwise from the profile.
+  const linkedin: LinkedinSuggestions = useMemo(
+    () => linkedinTexts(state.profile, state.linkedinAi),
+    [state.profile, state.linkedinAi],
+  );
 
   const pending = useMemo(
     () =>
@@ -176,6 +171,13 @@ export function ReviewProvider({ children }: { children: ReactNode }) {
     : [];
 
   const accept = async (suggestion: Suggestion, text: string) => {
+    // The bio is written to the public GitHub profile at once: ask first.
+    if (
+      suggestion.target.kind === "github-bio" &&
+      !(await ask.updateBio(suggestion.after))
+    ) {
+      return;
+    }
     if (suggestion.mode === "copy") {
       try {
         await navigator.clipboard.writeText(text);
@@ -267,6 +269,8 @@ function ReviewPanel({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // A confirmation on top answers its own Escape.
+      if (document.querySelector("dialog[open]")) return;
       event.preventDefault();
       onClose();
     };
@@ -536,11 +540,17 @@ function ProposalDetails({
           {details.homepage}
         </p>
       ) : null}
-      <Disclosure summary="Read the README">
-        <div className="max-h-96 overflow-y-auto rounded-2xl bg-surface p-4 ring-1 ring-line">
-          <Markdown source={details.readme} />
-        </div>
-      </Disclosure>
+      {details.readme.trim() ? (
+        <Disclosure summary="Read the README">
+          <div className="max-h-96 overflow-y-auto rounded-2xl bg-surface p-4 ring-1 ring-line">
+            <Markdown source={details.readme} />
+          </div>
+        </Disclosure>
+      ) : (
+        <p className="text-sm text-ink-muted">
+          The README on GitHub stays as it is.
+        </p>
+      )}
       <p className="flex flex-wrap items-center gap-2 text-sm">
         <span
           className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${CONFIDENCE_TONE[details.confidence]}`}
@@ -575,7 +585,7 @@ function Finished({
   onClose: () => void;
   onArea: (area: ReviewArea) => void;
 }) {
-  const state = useDemo();
+  const state = useAppState();
   const { countFor } = useReview();
   const result = evaluation(state);
   const gained = result.total - session.startScore;

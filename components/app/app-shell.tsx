@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import posthog from "posthog-js";
 import {
   type ReactNode,
   useCallback,
@@ -26,14 +27,20 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { type AppMetrics, appMetrics } from "@/lib/demo/selectors";
-import { useDemo } from "@/lib/demo/store";
-import { setUiPref, useUiPrefs } from "@/lib/demo/ui-prefs";
+import { type AppMetrics, appMetrics } from "@/lib/state/selectors";
+import { useAppState } from "@/lib/state/store";
+import { setUiPref, useUiPrefs } from "@/lib/state/ui-prefs";
 import { APP_NAME } from "@/lib/site";
 import { CommandPalette } from "./command-palette";
 import { findNav, NAV, NAV_GROUPS, type NavEntry, type NavValue } from "./nav";
+import { AiSwitcher } from "./ai-switcher";
 import { ReviewProvider, useReview } from "./review";
-import { initials } from "./ui";
+import { ConfirmDialog } from "./confirm-dialog";
+import { JobChip } from "./screens/github-job";
+import { Notices, StateGate, SyncIndicator } from "./sync";
+import { signOutSafely } from "@/lib/supabase/sign-out";
+import { createClient } from "@/lib/supabase/client";
+import { Avatar } from "../avatar";
 
 const EASE = "ease-[cubic-bezier(0.22,1,0.36,1)]";
 const focusRing =
@@ -67,17 +74,6 @@ function ValueBadge({ value, active }: { value: NavValue; active: boolean }) {
     <span className={`shrink-0 tabular-nums ${look}`}>
       <span aria-hidden>{value.text}</span>
       <span className="sr-only">, {value.label}</span>
-    </span>
-  );
-}
-
-function Avatar({ name, size = "size-9" }: { name: string; size?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={`grid shrink-0 place-items-center rounded-full bg-ink text-xs font-medium text-paper ${size}`}
-    >
-      {initials(name)}
     </span>
   );
 }
@@ -158,7 +154,7 @@ function SidebarItem({
 
 /** The person at the bottom of the sidebar, with a small menu. */
 function UserMenu({ collapsed }: { collapsed: boolean }) {
-  const { profile, plan } = useDemo();
+  const { profile, plan, account } = useAppState();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -191,7 +187,7 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
           collapsed ? "justify-center" : ""
         }`}
       >
-        <Avatar name={profile.fullName} />
+        <Avatar name={profile.fullName} src={account.avatarUrl} />
         {collapsed ? null : (
           <>
             <span className="min-w-0 flex-1">
@@ -217,7 +213,7 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
           }`}
         >
           <p className="px-3 pt-2 pb-2.5 text-xs text-ink-muted">
-            Signed in to the demo
+            Signed in as {account.email}
           </p>
           <Link
             href="/settings"
@@ -242,9 +238,20 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
             </Link>
           ) : null}
           <Link href="/" onClick={() => setOpen(false)} className={item}>
-            <LogOut aria-hidden className="size-4" strokeWidth={1.75} /> Back to
+            <House aria-hidden className="size-4" strokeWidth={1.75} /> Back to
             the website
           </Link>
+          <button
+            type="button"
+            onClick={async () => {
+              setOpen(false);
+              await signOutSafely();
+            }}
+            className={`${item} w-full`}
+          >
+            <LogOut aria-hidden className="size-4" strokeWidth={1.75} /> Sign
+            out
+          </button>
         </div>
       ) : null}
     </div>
@@ -484,6 +491,9 @@ function TopBar({
         ) : null}
 
         <div className="ml-auto flex items-center gap-2">
+          <JobChip />
+          <SyncIndicator />
+          <AiSwitcher />
           <Readiness metrics={metrics} />
           <ReviewButton />
 
@@ -634,7 +644,7 @@ function MoreSheet({
   metrics: AppMetrics;
 }) {
   const pathname = usePathname();
-  const { profile, plan } = useDemo();
+  const { profile, plan, account } = useAppState();
   if (!open) return null;
   const groups = [...NAV_GROUPS, { id: "Account" as const, label: "Account" }];
 
@@ -717,13 +727,18 @@ function MoreSheet({
             </div>
           ))}
           <div className="mt-4 flex items-center gap-3 rounded-2xl bg-surface p-3 ring-1 ring-line">
-            <Avatar name={profile.fullName} size="size-10" />
+            <Avatar
+              name={profile.fullName}
+              src={account.avatarUrl}
+              pixels={40}
+              className="size-10 text-xs"
+            />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">
                 {profile.fullName}
               </span>
               <span className="block truncate text-xs text-ink-muted">
-                {plan === "pro" ? "Pro" : "Free"} plan · Demo data
+                {plan === "pro" ? "Pro" : "Free"} plan · {account.email}
               </span>
             </span>
             <Link
@@ -751,12 +766,42 @@ function MoreSheet({
  * Ctrl/Cmd + K opens search anywhere.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const state = useDemo();
+  const state = useAppState();
   const metrics = appMetrics(state);
   const pathname = usePathname();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
+
+  // Restore the authenticated Supabase user after a refresh and update the
+  // persistent browser identity only when the signed-in user changes.
+  useEffect(() => {
+    const supabase = createClient();
+    let identifiedUserId: string | null = null;
+
+    const identify = (user: { id: string; email?: string }) => {
+      if (identifiedUserId === user.id) return;
+      if (identifiedUserId) posthog.reset();
+      posthog.identify(user.id, user.email ? { email: user.email } : undefined);
+      identifiedUserId = user.id;
+    };
+
+    void supabase.auth.getUser().then(({ data }) => {
+      if (data.user) identify(data.user);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) identify(session.user);
+      else if (identifiedUserId) {
+        posthog.reset();
+        identifiedUserId = null;
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   const openPalette = useCallback(() => {
     opener.current = document.activeElement as HTMLElement | null;
@@ -812,7 +857,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             id="main"
             className="min-w-0 flex-1 px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-20 print:p-0"
           >
-            <div className="mx-auto w-full max-w-6xl">{children}</div>
+            <div className="mx-auto w-full max-w-6xl">
+              <StateGate>{children}</StateGate>
+            </div>
           </main>
         </div>
 
@@ -825,6 +872,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           onClose={() => setMoreOpen(false)}
           metrics={metrics}
         />
+        <Notices />
+        <ConfirmDialog />
         <CommandPalette
           open={paletteOpen}
           onClose={closePalette}

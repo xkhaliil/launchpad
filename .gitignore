@@ -40,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Prisma client, regenerated on install (npm run postinstall)
+/generated/
+
+.env
+.env.local

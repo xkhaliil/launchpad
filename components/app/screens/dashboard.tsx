@@ -4,10 +4,9 @@ import { ArrowRight, Check } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { AreaResult, Fix } from "@/lib/core/evaluation";
-import { demoHistory } from "@/lib/demo/data";
-import { evaluation } from "@/lib/demo/selectors";
-import { useDemo } from "@/lib/demo/store";
-import { REVIEW_FOR } from "@/lib/demo/suggestions";
+import { evaluation, sinceLabel } from "@/lib/state/selectors";
+import { useAppState } from "@/lib/state/store";
+import { REVIEW_FOR } from "@/lib/state/suggestions";
 import { CountUp, ScreenMotion } from "../motion";
 import { useReview } from "../review";
 import { btn, listClass } from "../ui";
@@ -105,12 +104,14 @@ function StartStep({
 }
 
 export function DashboardScreen() {
-  const state = useDemo();
+  const state = useAppState();
   const { profile } = state;
   const result = evaluation(state);
   const [next, ...later] = result.topFixes;
   const done = result.areas.filter((area) => area.points === area.max);
-  const delta = result.total - demoHistory[0].score;
+  // The change since the first saved score, once there is one.
+  const first = state.history[0];
+  const delta = first ? result.total - first.score : 0;
 
   return (
     <ScreenMotion id="home" className="space-y-12">
@@ -141,7 +142,7 @@ export function DashboardScreen() {
               {delta !== 0 ? (
                 <span className="mb-2 rounded-full bg-white/10 px-3 py-1 text-sm text-glow-1 tabular-nums">
                   {delta > 0 ? "+" : ""}
-                  {delta} since {demoHistory[0].label}
+                  {delta} since {first ? sinceLabel(first.at) : ""}
                 </span>
               ) : null}
             </p>

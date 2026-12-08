@@ -6,16 +6,23 @@ import {
   ChevronDown,
   Download,
   ImageUp,
+  Sparkles,
 } from "lucide-react";
+import posthog from "posthog-js";
 import { useEffect, useRef, useState } from "react";
-import { setLinkedinDone } from "@/lib/demo/actions";
+import { aiReady } from "@/lib/core/ai-vendors";
+import { setLinkedinDone } from "@/lib/state/actions";
+import { writeLinkedinTexts } from "@/lib/state/ai";
 import {
   ACCENT_COLOURS,
   type LinkedinField,
   LINKEDIN_FIELDS,
-} from "@/lib/demo/data";
-import { updateDemo, useDemo } from "@/lib/demo/store";
-import { linkedinText } from "@/lib/demo/suggestions";
+} from "@/lib/state/catalog";
+import { linkedinAiStale } from "@/lib/state/linkedin";
+import { notify } from "@/lib/state/notices";
+import { ask } from "@/lib/state/questions";
+import { updateAppState, useAppState } from "@/lib/state/store";
+import { linkedinText } from "@/lib/state/suggestions";
 import { CopyButton } from "../copy-button";
 import { ScreenMotion } from "../motion";
 import { useReview } from "../review";
@@ -119,7 +126,7 @@ const BANNER_STYLES = [
 ] as const;
 
 function BannerTool() {
-  const { profile, linkedin } = useDemo();
+  const { profile, linkedin } = useAppState();
   const canvas = useRef<HTMLCanvasElement>(null);
   const skills = profile.skills
     .slice(0, 4)
@@ -156,7 +163,7 @@ function BannerTool() {
           value={String(linkedin.banner) as "0" | "1" | "2"}
           options={BANNER_STYLES}
           onChange={(value) =>
-            updateDemo((s) => ({
+            updateAppState((s) => ({
               ...s,
               linkedin: { ...s.linkedin, banner: Number(value) },
             }))
@@ -171,7 +178,7 @@ function BannerTool() {
               aria-label={`Colour ${colour}`}
               aria-checked={linkedin.colour === colour}
               onClick={() =>
-                updateDemo((s) => ({
+                updateAppState((s) => ({
                   ...s,
                   linkedin: { ...s.linkedin, colour },
                 }))
@@ -207,7 +214,7 @@ const PHOTO_BACKGROUNDS = [
 ];
 
 function PhotoTool() {
-  const { profile } = useDemo();
+  const { profile } = useAppState();
   const [source, setSource] = useState<string | null>(null);
   const [background, setBackground] = useState(PHOTO_BACKGROUNDS[0]);
 
@@ -312,12 +319,27 @@ function PhotoTool() {
 }
 
 export function LinkedinScreen() {
-  const { profile, linkedin } = useDemo();
+  const { profile, linkedin, linkedinAi, ai } = useAppState();
+  const aiProvider = aiReady(ai);
   const review = useReview();
   const suggestions = review.linkedin;
   const [open, setOpen] = useState<LinkedinField | null>(null);
+  const [writing, setWriting] = useState(false);
   const left = review.countFor("linkedin");
   const isDone = (field: LinkedinField) => linkedin.done.includes(field);
+  const stale = linkedinAiStale(profile, linkedinAi);
+
+  const write = async () => {
+    // Texts the AI wrote before are replaced.
+    if (linkedinAi && !(await ask.rewriteLinkedin())) return;
+    setWriting(true);
+    const done = await writeLinkedinTexts();
+    setWriting(false);
+    if (done) {
+      posthog.capture("linkedin_ai_texts_written");
+      notify("The AI rewrote your LinkedIn texts.", "success");
+    }
+  };
 
   return (
     <ScreenMotion id="linkedin" className="space-y-8">
@@ -326,21 +348,49 @@ export function LinkedinScreen() {
         stat={`${linkedin.done.length}/${LINKEDIN_FIELDS.length}`}
         statLabel="fields done"
         actions={
-          left > 0 ? (
-            <button
-              type="button"
-              className={`${btn.accent} h-11 px-5`}
-              onClick={() => review.open({ area: "linkedin" })}
-            >
-              Copy {left} text{left === 1 ? "" : "s"}
-              <ArrowRight className="size-4" aria-hidden />
-            </button>
-          ) : null
+          <>
+            {aiProvider ? (
+              <button
+                type="button"
+                className={btn.secondary}
+                disabled={writing}
+                onClick={write}
+              >
+                <Sparkles className="size-4" aria-hidden />
+                {writing
+                  ? "Writing…"
+                  : linkedinAi
+                    ? "Rewrite with AI"
+                    : "Write with AI"}
+              </button>
+            ) : null}
+            {left > 0 ? (
+              <button
+                type="button"
+                className={`${btn.accent} h-11 px-5`}
+                onClick={() => review.open({ area: "linkedin" })}
+              >
+                Copy {left} text{left === 1 ? "" : "s"}
+                <ArrowRight className="size-4" aria-hidden />
+              </button>
+            ) : null}
+          </>
         }
       >
         LinkedIn does not let apps edit profiles: you copy each field and paste
         it in.
       </PageHeader>
+
+      {linkedinAi ? (
+        <p role="status" className="-mt-4 text-sm text-ink-muted">
+          {stale
+            ? "Your profile changed since the AI wrote these texts. Rewrite them to include the change."
+            : `Written by AI on ${new Date(linkedinAi.at).toLocaleDateString(
+                "en-GB",
+                { day: "numeric", month: "long" },
+              )}, from your profile only. Read each one before you paste it.`}
+        </p>
+      ) : null}
 
       <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:gap-10">
         {/* A LinkedIn-like preview, in our own styling. */}

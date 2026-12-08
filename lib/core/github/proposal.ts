@@ -26,8 +26,15 @@ export function toTopic(raw: string): string {
     .slice(0, TOPIC_MAX);
 }
 
-/** Problems that would make GitHub reject the proposal, or mislead a reader. */
-export function validateDraft(draft: RepoDraft): string[] {
+/**
+ * Problems that would make GitHub reject the proposal, or mislead a reader.
+ * An empty README means "keep the current one": fine when the repo has a
+ * README already (`hasReadme`), a problem when it has none.
+ */
+export function validateDraft(
+  draft: RepoDraft,
+  { hasReadme = false }: { hasReadme?: boolean } = {},
+): string[] {
   const problems: string[] = [];
   const description = draft.description.trim();
   if (description.length < 10) problems.push("The description is too short.");
@@ -41,8 +48,12 @@ export function validateDraft(draft: RepoDraft): string[] {
   if (bad.length > 0) {
     problems.push(`Not valid GitHub topics: ${bad.join(", ")}.`);
   }
-  if (draft.readme.trim().length < 120)
+  const readme = draft.readme.trim();
+  if (!readme) {
+    if (!hasReadme) problems.push("This repo has no README yet: write one.");
+  } else if (readme.length < 120) {
     problems.push("The README is too short.");
+  }
   return problems;
 }
 

@@ -4,7 +4,7 @@ import { ArrowRight, Check, Download, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { checkCv } from "@/lib/core/ats";
-import { useDemo } from "@/lib/demo/store";
+import { useAppState } from "@/lib/state/store";
 import { CvDocument, type CvOptions, defaultCvOptions } from "../cv-document";
 import { ScreenMotion } from "../motion";
 import { useReview } from "../review";
@@ -33,7 +33,7 @@ const TEMPLATES = [
 ] as const;
 
 export function CvScreen() {
-  const { profile } = useDemo();
+  const { profile } = useAppState();
   const review = useReview();
   const [options, setOptions] = useState<CvOptions>(defaultCvOptions);
   const [docxNote, setDocxNote] = useState(false);

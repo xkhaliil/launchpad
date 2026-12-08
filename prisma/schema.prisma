@@ -1,0 +1,509 @@
+// Launchpad's database (plan.md, section 5), on Supabase Postgres.
+//
+// - Every user-owned row hangs off `users.id`, which is the Supabase Auth user
+//   id. Deleting a user deletes all of their rows.
+// - Table and column names follow the plan (snake_case) through @@map / @map.
+// - Row-level security is switched on for every table in the migration, with
+//   no policies: Supabase's public API cannot read or write them. Only the
+//   server, through Prisma, can (it connects as the tables' owner).
+// - Dates the student types ("2025-03") stay strings; times are timestamps.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Plan {
+  free
+  pro
+  university
+}
+
+enum ExperienceLevel {
+  student
+  graduate
+  junior
+}
+
+enum SkillCategory {
+  language
+  framework
+  tool
+  cloud
+  other
+}
+
+/// Documents Launchpad writes for the student.
+enum DocumentType {
+  cv
+  cover_letter
+  linkedin_text
+}
+
+enum DocumentMode {
+  generic
+  tailored
+}
+
+/// Files the student uploads (the documents pack).
+enum FileType {
+  degree
+  transcript
+  reference
+  certificate
+  language
+  visa
+  other
+}
+
+enum FileStatus {
+  missing
+  uploaded
+  verified
+}
+
+enum ChangeTarget {
+  profile
+  repo
+}
+
+enum ChangeStatus {
+  pending
+  approved
+  skipped
+  applied
+  failed
+}
+
+/// AI companies a student can bring their own key for.
+enum AiVendor {
+  anthropic
+  openai
+  gemini
+}
+
+enum Confidence {
+  high
+  medium
+  low
+}
+
+model User {
+  /// The Supabase Auth user id.
+  id             String  @id @db.Uuid
+  email          String
+  /// Only Stripe changes it (lib/server/billing.ts): the browser cannot.
+  plan           Plan    @default(free)
+  onboardingDone Boolean @default(false) @map("onboarding_done")
+  nonEu          Boolean @default(false) @map("non_eu")
+  /// What LinkedIn shows today (it has no API), for the consistency checker.
+  platformValues Json    @default("{}") @map("platform_values")
+
+  /// Stripe billing, copied from Stripe after checkout and on every webhook.
+  stripeCustomerId   String?   @unique @map("stripe_customer_id")
+  subscriptionId     String?   @map("subscription_id")
+  /// Stripe's subscription status: active, past_due, canceled, …
+  subscriptionStatus String?   @map("subscription_status")
+  /// When the paid period ends (renews, or ends if cancelled).
+  currentPeriodEnd   DateTime? @map("current_period_end")
+  cancelAtPeriodEnd  Boolean   @default(false) @map("cancel_at_period_end")
+
+  /// Who writes this student's drafts: their own key's vendor, or null for
+  /// Launchpad's free AI.
+  aiChoice AiVendor? @map("ai_choice")
+
+  /// The GitHub or Google profile picture, kept for the public portfolio
+  /// page (visitors have no session to read it from).
+  avatarUrl String? @map("avatar_url")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  profile          Profile?
+  githubConnection GithubConnection?
+  githubRepos      GithubRepo[]
+  githubChanges    GithubChange[]
+  jobAds           JobAd[]
+  documents        Document[]
+  uploadedFiles    UploadedFile[]
+  website          Website?
+  linkedinStudio   LinkedinStudio?
+  evaluations      Evaluation[]
+  aiKeys           AiKey[]
+
+  @@map("users")
+}
+
+/// The single source of truth every module builds from.
+model Profile {
+  userId          String          @id @map("user_id") @db.Uuid
+  fullName        String          @default("") @map("full_name")
+  headline        String          @default("")
+  summary         String          @default("")
+  location        String          @default("")
+  emailPublic     String          @default("") @map("email_public")
+  phone           String          @default("")
+  /// { github, linkedin, website, other }
+  links           Json            @default("{}")
+  targetRole      String          @default("") @map("target_role")
+  experienceLevel ExperienceLevel @default(graduate) @map("experience_level")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  experiences    Experience[]
+  projects       Project[]
+  educations     Education[]
+  skills         Skill[]
+  certifications Certification[]
+  languages      Language[]
+
+  @@map("profiles")
+}
+
+model Experience {
+  id        String   @id @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  company   String   @default("")
+  title     String   @default("")
+  location  String   @default("")
+  /// "YYYY-MM"
+  startDate String   @default("") @map("start_date")
+  /// "YYYY-MM", or null while it is current.
+  endDate   String?  @map("end_date")
+  bullets   String[]
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  profile Profile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("experiences")
+}
+
+model Project {
+  id          String   @id @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  name        String   @default("")
+  description String   @default("")
+  tech        String[]
+  repoUrl     String?  @map("repo_url")
+  liveUrl     String?  @map("live_url")
+  bullets     String[]
+  position    Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  profile Profile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("projects")
+}
+
+model Education {
+  id        String   @id @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  school    String   @default("")
+  degree    String   @default("")
+  field     String   @default("")
+  startDate String   @default("") @map("start_date")
+  endDate   String?  @map("end_date")
+  grade     String?
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  profile Profile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("educations")
+}
+
+model Skill {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  name      String
+  category  SkillCategory @default(other)
+  position  Int           @default(0)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  profile Profile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("skills")
+}
+
+model Certification {
+  id            String   @id @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  name          String   @default("")
+  issuer        String   @default("")
+  /// "YYYY-MM"
+  date          String   @default("")
+  credentialUrl String?  @map("credential_url")
+  position      Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  profile Profile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("certifications")
+}
+
+model Language {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String   @default("")
+  /// CEFR, e.g. "B2"
+  level     String   @default("")
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  profile Profile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("languages")
+}
+
+/// Connected with a personal access token for now; the GitHub App
+/// (installation_id) replaces it later.
+model GithubConnection {
+  userId             String    @id @map("user_id") @db.Uuid
+  installationId     BigInt?   @map("installation_id")
+  githubUserId       BigInt    @map("github_user_id")
+  username           String
+  name               String?
+  bio                String?
+  location           String?
+  /// AES-256-GCM, key TOKEN_ENCRYPTION_KEY. Never sent to the browser.
+  encryptedUserToken String    @map("encrypted_user_token")
+  /// The token's scopes as GitHub reports them.
+  grantedPermissions Json      @default("[]") @map("granted_permissions")
+  /// { includeForks, includeArchived, includePrivate, overwriteExistingReadme }
+  scanSettings       Json      @default("{}") @map("scan_settings")
+  /// The last few apply and dry runs, newest first.
+  runs               Json      @default("[]")
+  lastScanAt         DateTime? @map("last_scan_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("github_connections")
+}
+
+/// The last scan of each repo.
+model GithubRepo {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  githubRepoId  BigInt    @map("github_repo_id")
+  name          String
+  description   String?
+  topics        String[]
+  language      String?
+  stars         Int       @default(0)
+  isFork        Boolean   @default(false) @map("is_fork")
+  isArchived    Boolean   @default(false) @map("is_archived")
+  isPrivate     Boolean   @default(false) @map("is_private")
+  isEmpty       Boolean   @default(false) @map("is_empty")
+  defaultBranch String    @default("main") @map("default_branch")
+  homepage      String?
+  license       String?
+  /// hasReadme, hasLicenseFile, hasGitignore, hasCi, deployHints, incomplete
+  files         Json      @default("{}")
+  sizeKb        Int       @default(0) @map("size_kb")
+  healthScore   Int       @default(0) @map("health_score")
+  repoCreatedAt DateTime  @map("repo_created_at")
+  lastPushedAt  DateTime? @map("last_pushed_at")
+  scannedAt     DateTime  @default(now()) @map("scanned_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("github_repos")
+}
+
+/// A proposed change: the profile bio, or a repo's description, topics,
+/// README and homepage. old_value keeps what was there, for Undo.
+model GithubChange {
+  id         String       @id @default(uuid()) @db.Uuid
+  userId     String       @map("user_id") @db.Uuid
+  target     ChangeTarget
+  /// null for the profile
+  repoName   String?      @map("repo_name")
+  /// "bio" or "repo"
+  field      String
+  oldValue   Json?        @map("old_value")
+  newValue   Json         @map("new_value")
+  /// What the model was shown, its reasoning and what it left out.
+  evidence   Json?
+  confidence Confidence?
+  status     ChangeStatus @default(pending)
+  model      String?
+  appliedSha String?      @map("applied_sha")
+  appliedAt  DateTime?    @map("applied_at")
+  error      String?
+  createdAt  DateTime     @default(now()) @map("created_at")
+  updatedAt  DateTime     @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("github_changes")
+}
+
+model JobAd {
+  id        String   @id @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  company   String   @default("")
+  title     String   @default("")
+  url       String?
+  rawText   String   @map("raw_text")
+  /// { required, niceToHave }
+  keywords  Json?
+  seniority String?
+  tailored  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents Document[]
+
+  @@index([userId])
+  @@map("job_ads")
+}
+
+/// A document Launchpad writes: the generic cover letter, or one tailored
+/// to a job ad. `content` is a snapshot, so an old version stays as it was.
+model Document {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  type      DocumentType
+  mode      DocumentMode
+  jobAdId   String?      @map("job_ad_id") @db.Uuid
+  version   Int          @default(1)
+  /// { text } for letters
+  content   Json
+  pdfPath   String?      @map("pdf_path")
+  docxPath  String?      @map("docx_path")
+  atsScore  Int?         @map("ats_score")
+  atsReport Json?        @map("ats_report")
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobAd JobAd? @relation(fields: [jobAdId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("documents")
+}
+
+/// A file in the documents pack, stored compressed in a private bucket.
+model UploadedFile {
+  id                String     @id @default(uuid()) @db.Uuid
+  userId            String     @map("user_id") @db.Uuid
+  type              FileType
+  originalName      String     @map("original_name")
+  /// Path inside the private "documents" bucket.
+  storagePath       String     @map("storage_path")
+  /// Lastname_Firstname_Type.pdf
+  standardName      String     @map("standard_name")
+  status            FileStatus @default(uploaded)
+  mimeType          String     @map("mime_type")
+  sizeBytes         Int        @map("size_bytes")
+  /// Before compression, to show what was saved.
+  originalSizeBytes Int        @map("original_size_bytes")
+  expiresOn         DateTime?  @map("expires_on")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
+  @@map("uploaded_files")
+}
+
+model Website {
+  userId          String    @id @map("user_id") @db.Uuid
+  template        String    @default("minimal")
+  /// { accent }
+  colors          Json      @default("{}")
+  subdomain       String?   @unique
+  /// The public address: /portfolio/<slug>, e.g. "ada-lovelace-4821". Made
+  /// once and never changed, so shared links keep working.
+  slug            String?   @unique
+  customDomain    String?   @map("custom_domain")
+  githubPagesRepo String?   @map("github_pages_repo")
+  published       Boolean   @default(false)
+  publishedAt     DateTime? @map("published_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("websites")
+}
+
+/// LinkedIn studio progress: which fields were pasted, banner choices.
+model LinkedinStudio {
+  userId       String   @id @map("user_id") @db.Uuid
+  doneFields   String[] @map("done_fields")
+  bannerStyle  Int      @default(0) @map("banner_style")
+  bannerColour String   @default("#c2410c") @map("banner_colour")
+  /// Headline, about and experience texts an AI wrote on request.
+  aiTexts      Json?    @map("ai_texts")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("linkedin_studio")
+}
+
+/// The readiness score over time (one row each time it changes).
+model Evaluation {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  totalScore Int      @map("total_score")
+  areaScores Json     @map("area_scores")
+  topFixes   Json     @map("top_fixes")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("evaluations")
+}
+
+/// A student's own AI key (bring your own key). Stored encrypted with
+/// AES-256-GCM (TOKEN_ENCRYPTION_KEY), decrypted only on the server for one
+/// request; the browser only ever sees the last four characters.
+model AiKey {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  vendor       AiVendor
+  encryptedKey String   @map("encrypted_key")
+  /// The key's last four characters, to recognise it.
+  keyHint      String   @map("key_hint")
+  /// The model drafts use, one of `models`.
+  model        String
+  /// Launchpad's models for this vendor that the key can use.
+  models       String[]
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, vendor])
+  @@map("ai_keys")
+}

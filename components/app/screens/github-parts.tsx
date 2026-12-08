@@ -1,8 +1,7 @@
 "use client";
 
-import { Check, LoaderCircle, Minus, X } from "lucide-react";
-import type { ReactNode } from "react";
-import { demoNow } from "@/lib/demo/clock";
+import { useEffect, useState } from "react";
+import { demoNow } from "@/lib/state/clock";
 import type { ProposalStatus, RepoSummary } from "@/lib/core/github/types";
 
 /* Small pieces shared by the GitHub list and the repo page. */
@@ -22,15 +21,33 @@ export function relativeTime(iso: string | null, now = demoNow()): string {
   return `${years} year${years === 1 ? "" : "s"} ago`;
 }
 
+/** "8 s", "1:05". */
+export function formatDuration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** The time now, refreshed every second while `live`. */
+export function useNow(live: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [live]);
+  return now;
+}
+
 /** A 0–100 health score as a short bar and the number. */
 export function HealthMeter({ score }: { score: number }) {
   const tone =
     score >= 80 ? "bg-success" : score >= 50 ? "bg-accent" : "bg-danger";
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex items-center gap-2" title={`Health ${score} of 100`}>
       <span
         aria-hidden
-        className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-ink/8 sm:block"
+        className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-ink/8 sm:block"
       >
         <span
           className={`block h-full rounded-full ${tone}`}
@@ -45,54 +62,33 @@ export function HealthMeter({ score }: { score: number }) {
   );
 }
 
-/**
- * Four fixed slots, as in gitms: Description, README, Topics, License.
- * The same letters in the same place on every row read as one column.
- */
-export function MissingSlots({ repo }: { repo: RepoSummary }) {
-  const slots = [
+/** What a visitor misses on this repo, in words. */
+export function missingParts(repo: RepoSummary) {
+  return [
+    { label: "No description", missing: !repo.description, fixable: true },
+    { label: "No topics", missing: repo.topics.length === 0, fixable: true },
+    { label: "No README", missing: !repo.files.hasReadme, fixable: true },
     {
-      key: "D",
-      label: "description",
-      missing: !repo.description,
-      severe: true,
-    },
-    { key: "R", label: "README", missing: !repo.files.hasReadme, severe: true },
-    {
-      key: "T",
-      label: "topics",
-      missing: repo.topics.length === 0,
-      severe: false,
-    },
-    {
-      key: "L",
-      label: "license",
+      label: "No license",
       missing: !repo.files.hasLicenseFile && !repo.license,
-      severe: false,
+      fixable: false,
     },
-  ];
-  const missing = slots.filter((slot) => slot.missing);
+  ].filter((part) => part.missing);
+}
+
+export function MissingTags({ repo }: { repo: RepoSummary }) {
+  const parts = missingParts(repo);
+  if (parts.length === 0) return null;
   return (
-    <span className="flex gap-1">
-      <span className="sr-only">
-        {missing.length
-          ? `Missing ${missing.map((slot) => slot.label).join(", ")}`
-          : "Nothing missing"}
-      </span>
-      {slots.map((slot) => (
+    <span className="flex flex-wrap gap-1">
+      {parts.map((part) => (
         <span
-          key={slot.key}
-          aria-hidden
-          title={slot.missing ? `Missing ${slot.label}` : `Has ${slot.label}`}
-          className={`grid size-5 place-items-center rounded font-mono text-[11px] leading-none ${
-            slot.missing
-              ? slot.severe
-                ? "bg-danger/12 text-danger"
-                : "bg-accent-soft text-accent-strong"
-              : "text-ink/20"
+          key={part.label}
+          className={`inline-flex h-5 items-center rounded-md px-1.5 text-[11px] font-medium whitespace-nowrap ${
+            part.fixable ? "bg-danger/8 text-danger" : "bg-ink/5 text-ink-muted"
           }`}
         >
-          {slot.key}
+          {part.label}
         </span>
       ))}
     </span>
@@ -100,9 +96,12 @@ export function MissingSlots({ repo }: { repo: RepoSummary }) {
 }
 
 const STATUS: Record<ProposalStatus, { label: string; tone: string }> = {
-  pending: { label: "To review", tone: "bg-accent-soft text-accent-strong" },
+  pending: {
+    label: "Ready to review",
+    tone: "bg-accent-soft text-accent-strong",
+  },
   approved: { label: "Approved", tone: "bg-ink text-paper" },
-  applied: { label: "Applied", tone: "bg-success-soft text-success" },
+  applied: { label: "Published", tone: "bg-success-soft text-success" },
   skipped: { label: "Skipped", tone: "bg-ink/5 text-ink-muted" },
   failed: { label: "Failed", tone: "bg-danger/10 text-danger" },
 };
@@ -118,93 +117,20 @@ export function StatusBadge({ status }: { status: ProposalStatus }) {
   );
 }
 
-export type RunStep = {
-  repo: string;
-  state: "pending" | "running" | "done" | "skipped" | "failed";
-  message?: string;
-};
-
-export type Run = {
-  kind: "scan" | "generate";
-  steps: RunStep[];
-  finished: boolean;
-};
-
-const STEP_ICON = {
-  pending: <span className="size-1.5 rounded-full bg-ink/20" />,
-  running: <LoaderCircle className="size-4 animate-spin text-accent" />,
-  done: <Check className="size-4 text-success" strokeWidth={2.5} />,
-  skipped: <Minus className="size-4 text-ink-muted" />,
-  failed: <X className="size-4 text-danger" />,
-};
-
-/** Progress of a scan or a drafting run, one line per repo. */
-export function RunView({
-  run,
-  onClose,
-  footer,
-}: {
-  run: Run;
-  onClose: () => void;
-  footer?: ReactNode;
-}) {
-  const done = run.steps.filter(
-    (step) => step.state !== "pending" && step.state !== "running",
-  ).length;
-  const title =
-    run.kind === "scan"
-      ? run.finished
-        ? `Scanned ${run.steps.length} repositories`
-        : `Scanning ${run.steps.length} repositories…`
-      : run.finished
-        ? "Drafting finished"
-        : `Drafting ${run.steps.length} proposal${run.steps.length === 1 ? "" : "s"}…`;
-
-  return (
-    <section
-      aria-live="polite"
-      aria-label={title}
-      className="rounded-3xl bg-surface p-5 ring-1 ring-line sm:p-6"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <p className="font-medium">{title}</p>
-        {run.finished ? (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="grid size-8 place-items-center rounded-full text-ink-muted hover:bg-ink/5 hover:text-ink"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        ) : (
-          <span className="text-sm text-ink-muted tabular-nums">
-            {done}/{run.steps.length}
-          </span>
-        )}
-      </div>
-      <div className="mt-3 h-1 overflow-hidden rounded-full bg-ink/8">
-        <div
-          className="h-full rounded-full bg-accent transition-[width] duration-300"
-          style={{ width: `${(done / Math.max(1, run.steps.length)) * 100}%` }}
-        />
-      </div>
-      <ul className="mt-4 space-y-2 text-sm">
-        {run.steps.map((step) => (
-          <li key={step.repo} className="flex items-start gap-3">
-            <span className="mt-0.5 grid size-4 shrink-0 place-items-center">
-              {STEP_ICON[step.state]}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="font-medium">{step.repo}</span>
-              {step.message ? (
-                <span className="text-ink-muted"> · {step.message}</span>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {run.finished && footer ? <div className="mt-5">{footer}</div> : null}
-    </section>
-  );
+/** 1 … 4 5 6 … 12: the first, the last, and the pages around this one. */
+export function pageItems(page: number, pages: number): (number | "gap")[] {
+  const keep = new Set([0, pages - 1, page - 1, page, page + 1]);
+  // Near either end, show a few more instead of a gap of one.
+  if (page <= 2) [1, 2, 3].forEach((n) => keep.add(n));
+  if (page >= pages - 3)
+    [pages - 4, pages - 3, pages - 2].forEach((n) => keep.add(n));
+  const items: (number | "gap")[] = [];
+  let last = -1;
+  for (let n = 0; n < pages; n += 1) {
+    if (!keep.has(n)) continue;
+    if (n - last > 1) items.push("gap");
+    items.push(n);
+    last = n;
+  }
+  return items;
 }

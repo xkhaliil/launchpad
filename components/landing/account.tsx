@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getCurrentUser, initials, type SessionUser } from "@/lib/auth/session";
+import { Avatar } from "@/components/avatar";
+import { getCurrentUser, type SessionUser } from "@/lib/auth/session";
 import { buttonPrimary } from "./ui";
 
 /** Right-hand side of the navbar: an avatar when signed in, buttons when not. */
@@ -11,8 +12,7 @@ export async function Account() {
 /**
  * Log in and sign up. Also what the navbar shows while the signed-in state is
  * being looked up, so the links are in the page's HTML even before (or
- * without) scripts. Once real sign-in exists, a signed-in person would see
- * these for a moment before their avatar; revisit this default then.
+ * without) scripts.
  */
 export function AuthButtons() {
   return (
@@ -33,10 +33,19 @@ export function AuthButtons() {
   );
 }
 
-/** Bottom of the phone menu: nothing when signed in, the links when not. */
+/** Bottom of the phone menu: a way into the app, or the sign-in links. */
 export async function MobileAccount() {
   const user = await getCurrentUser();
-  return user ? null : <MobileAuthLinks />;
+  return user ? (
+    <Link
+      href="/dashboard"
+      className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-full bg-paper text-base font-medium text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-glow-1 active:bg-paper/85"
+    >
+      Open the app
+    </Link>
+  ) : (
+    <MobileAuthLinks />
+  );
 }
 
 /** Log in and sign up as two full-width buttons, for the dark phone menu. */
@@ -63,13 +72,17 @@ export function MobileAuthLinks() {
 
 function UserAvatar({ user }: { user: SessionUser }) {
   return (
-    <span
-      role="img"
-      aria-label={`Signed in as ${user.name}`}
+    <Link
+      href="/dashboard"
+      aria-label={`Signed in as ${user.name}. Open the app`}
       title={user.name}
-      className="grid size-9 place-items-center rounded-full bg-ink text-sm font-semibold text-paper ring-2 ring-surface/70"
+      className="grid size-9 place-items-center rounded-full ring-2 ring-surface/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
-      {initials(user.name)}
-    </span>
+      <Avatar
+        name={user.name}
+        src={user.avatarUrl}
+        className="size-9 text-sm font-semibold"
+      />
+    </Link>
   );
 }

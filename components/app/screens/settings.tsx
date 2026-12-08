@@ -1,39 +1,21 @@
 "use client";
 
-import { Check, Download, RotateCcw } from "lucide-react";
+import { Check, Download, ExternalLink, LogOut, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
-import { ai } from "@/lib/ai/mock";
-import { resetDemo, updateDemo, useDemo } from "@/lib/demo/store";
+import posthog from "posthog-js";
+import { type ReactNode, useEffect, useState } from "react";
+import { deleteMyData } from "@/app/actions/account";
+import { PLANS, PRO_PRICE } from "@/lib/core/plans";
+import { manageBilling, refreshBilling } from "@/lib/state/billing";
+import { notify } from "@/lib/state/notices";
+import { ask } from "@/lib/state/questions";
+import { reloadAppState, useAppState } from "@/lib/state/store";
+import { signOutSafely } from "@/lib/supabase/sign-out";
 import { ScreenMotion } from "../motion";
 import { Badge, btn, listClass, PageHeader } from "../ui";
-
-/** Plans and limits from plan.md, section 9 (proposal; prices not final). */
-const plans = [
-  {
-    id: "free" as const,
-    name: "Free",
-    price: "€0",
-    features: [
-      "Full profile",
-      "1 CV, 3 ATS checks a month",
-      "GitHub audit and 3 proposals",
-      "Website with a small badge",
-    ],
-  },
-  {
-    id: "pro" as const,
-    name: "Pro",
-    price: "€9 a month",
-    features: [
-      "Unlimited tailored CVs and letters",
-      "Full GitHub manager",
-      "LinkedIn studio",
-      "Website without badge",
-      "Merged application PDF",
-    ],
-  },
-];
+import { AiSettingsSection } from "../ai-settings";
+import { SignInMethods } from "../sign-in-methods";
+import { UpgradeButton } from "../upgrade";
 
 function Section({
   id,
@@ -72,9 +54,162 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function SettingsScreen() {
-  const state = useDemo();
+const longDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+/**
+ * Back from Stripe (?billing=done|cancelled|updated): read the plan from
+ * Stripe now rather than wait for the webhook, and say what happened.
+ */
+function useStripeReturn() {
   const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("billing");
+    if (!result) return;
+    params.delete("billing");
+    const rest = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`,
+    );
+    if (result === "cancelled") {
+      notify("Checkout closed. You were not charged.", "success");
+      return;
+    }
+    const confirm = async () => {
+      setConfirming(true);
+      let slices = await refreshBilling();
+      if (result === "done" && slices && slices.plan !== "pro") {
+        // Stripe can take a moment to settle the first payment.
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        slices = (await refreshBilling()) ?? slices;
+      }
+      setConfirming(false);
+      if (result !== "done" || !slices) return;
+      notify(
+        slices.plan === "pro"
+          ? "You are on Pro. Thank you!"
+          : "Stripe is still confirming your payment. Pro switches on as soon as it does.",
+        "success",
+      );
+    };
+    void confirm();
+  }, []);
+  return confirming;
+}
+
+function PlanSection() {
+  const { plan, billing } = useAppState();
+  const confirming = useStripeReturn();
+  const [opening, setOpening] = useState(false);
+  const pro = plan === "pro";
+
+  const status = confirming
+    ? "Confirming with Stripe…"
+    : pro && billing.status === "past_due"
+      ? "Your last payment failed. Update your card to keep Pro."
+      : pro && billing.cancelAtPeriodEnd && billing.periodEnd
+        ? `Pro ends on ${longDate(billing.periodEnd)}. You can renew it in billing.`
+        : pro && billing.periodEnd
+          ? `Renews on ${longDate(billing.periodEnd)} · ${PRO_PRICE.label}.`
+          : !pro && billing.status === "canceled" && billing.periodEnd
+            ? `Your Pro plan ended on ${longDate(billing.periodEnd)}.`
+            : null;
+
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {PLANS.map((item) => {
+          const active = plan === item.id;
+          return (
+            <div
+              key={item.id}
+              aria-current={active ? "true" : undefined}
+              className={`rounded-3xl p-5 ${
+                active ? "bg-ink text-paper" : "bg-surface ring-1 ring-line"
+              }`}
+            >
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="text-lg font-medium">
+                  {item.name}
+                  {active ? (
+                    <span className="ml-2 text-xs font-normal text-paper/60">
+                      Your plan
+                    </span>
+                  ) : null}
+                </span>
+                <span className={active ? "text-paper/70" : "text-ink-muted"}>
+                  {item.price}
+                </span>
+              </span>
+              <ul className="mt-4 space-y-2 text-sm">
+                {item.features.map((feature) => (
+                  <li key={feature} className="flex gap-2">
+                    <Check
+                      className={`mt-0.5 size-4 shrink-0 ${active ? "text-glow-1" : "text-accent"}`}
+                      aria-hidden
+                    />
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+
+      {status ? (
+        <p
+          role="status"
+          className={`mt-4 text-sm ${
+            pro && billing.status === "past_due"
+              ? "font-medium text-danger"
+              : "text-ink-muted"
+          }`}
+        >
+          {status}
+        </p>
+      ) : null}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {pro ? null : <UpgradeButton />}
+        {billing.hasAccount ? (
+          <button
+            type="button"
+            className={btn.secondary}
+            disabled={opening || !billing.available}
+            onClick={async () => {
+              setOpening(true);
+              if (!(await manageBilling())) setOpening(false);
+            }}
+          >
+            <ExternalLink className="size-4" aria-hidden />
+            {opening
+              ? "Opening…"
+              : pro
+                ? "Manage billing"
+                : "Invoices and card"}
+          </button>
+        ) : null}
+      </div>
+      <p className="mt-3 text-xs leading-5 text-ink-muted">
+        {billing.available
+          ? "Paid monthly through Stripe. Cancel any time: Pro stays on until the paid month ends."
+          : "Payments are not set up on this server yet."}
+      </p>
+    </>
+  );
+}
+
+export function SettingsScreen() {
+  const state = useAppState();
+  const [deleting, setDeleting] = useState(false);
 
   const exportData = () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], {
@@ -92,7 +227,7 @@ export function SettingsScreen() {
       <PageHeader
         title="Settings"
         stat={state.plan === "pro" ? "Pro" : "Free"}
-        statLabel="plan · demo data"
+        statLabel="plan"
       />
 
       <div className="grid max-w-3xl grid-cols-1 gap-12">
@@ -100,77 +235,50 @@ export function SettingsScreen() {
           <dl className={listClass}>
             <Row label="Name">{state.profile.fullName}</Row>
             <Row label="Email">{state.profile.email}</Row>
-            <Row label="Sign-in">Demo (no account)</Row>
-            <Row label="GitHub">
-              <Badge>Not connected</Badge>
-            </Row>
-            <Row label="AI provider">
-              <Badge tone="warning">{ai.name}</Badge>
+            <Row label="GitHub repos">
+              {state.github.connection ? (
+                <Badge tone="success">{state.github.connection.login}</Badge>
+              ) : (
+                <Badge>Not connected</Badge>
+              )}
             </Row>
           </dl>
           <p className="mt-3 text-xs leading-5 text-ink-muted">
-            Drafts come from a mock that only rearranges your profile facts. A
-            real provider must not train on student data.{" "}
             <Link href="/profile" className="underline underline-offset-2">
               Edit your details in Profile
             </Link>
             .
           </p>
+          <button
+            type="button"
+            className={`${btn.secondary} mt-4`}
+            onClick={signOutSafely}
+          >
+            <LogOut className="size-4" aria-hidden />
+            Sign out
+          </button>
+        </Section>
+
+        <Section id="ai" title="AI for your drafts">
+          <AiSettingsSection />
+        </Section>
+
+        <Section id="sign-in" title="Ways to sign in">
+          <SignInMethods />
+          <p className="mt-3 text-xs leading-5 text-ink-muted">
+            Connect GitHub or Google to open the same account with them. This is
+            only for signing in: your repositories connect on the GitHub screen.
+          </p>
         </Section>
 
         <Section id="plan" title="Plan">
-          <div
-            className="grid grid-cols-1 gap-3 md:grid-cols-2"
-            role="radiogroup"
-            aria-label="Plan"
-          >
-            {plans.map((plan) => {
-              const active = state.plan === plan.id;
-              return (
-                <button
-                  key={plan.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => updateDemo((s) => ({ ...s, plan: plan.id }))}
-                  className={`rounded-3xl p-5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
-                    active
-                      ? "bg-ink text-paper"
-                      : "bg-surface ring-1 ring-line hover:ring-ink/30"
-                  }`}
-                >
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="text-lg font-medium">{plan.name}</span>
-                    <span
-                      className={active ? "text-paper/70" : "text-ink-muted"}
-                    >
-                      {plan.price}
-                    </span>
-                  </span>
-                  <ul className="mt-4 space-y-2 text-sm">
-                    {plan.features.map((feature) => (
-                      <li key={feature} className="flex gap-2">
-                        <Check
-                          className={`mt-0.5 size-4 shrink-0 ${active ? "text-glow-1" : "text-accent"}`}
-                          aria-hidden
-                        />
-                        {feature}
-                      </li>
-                    ))}
-                  </ul>
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-3 text-xs text-ink-muted">
-            Demo: switching is free. Prices are a proposal; payments are not set
-            up.
-          </p>
+          <PlanSection />
         </Section>
 
         <Section id="data" title="Your data">
           <p className="text-sm text-ink-muted">
-            Everything is stored only in this browser.
+            Stored in Launchpad&apos;s database (EU) and private file storage.
+            Download a copy, or delete all of it.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button
@@ -181,36 +289,27 @@ export function SettingsScreen() {
               <Download className="size-4" aria-hidden />
               Export my data
             </button>
-            {confirming ? (
-              <>
-                <button
-                  type="button"
-                  className={`${btn.primary} bg-danger hover:bg-danger/85`}
-                  onClick={() => {
-                    resetDemo();
-                    setConfirming(false);
-                  }}
-                >
-                  Yes, reset everything
-                </button>
-                <button
-                  type="button"
-                  className={btn.ghost}
-                  onClick={() => setConfirming(false)}
-                >
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className={btn.ghost}
-                onClick={() => setConfirming(true)}
-              >
-                <RotateCcw className="size-4" aria-hidden />
-                Reset demo data
-              </button>
-            )}
+            <button
+              type="button"
+              className={`${btn.ghost} hover:text-danger`}
+              disabled={deleting}
+              onClick={async () => {
+                if (!(await ask.deleteAllData(state.plan === "pro"))) return;
+                setDeleting(true);
+                const result = await deleteMyData();
+                setDeleting(false);
+                if (result.ok) {
+                  posthog.capture("account_data_deleted");
+                  notify("All your data was deleted.", "success");
+                  reloadAppState();
+                } else {
+                  notify(result.error);
+                }
+              }}
+            >
+              <Trash2 className="size-4" aria-hidden />
+              {deleting ? "Deleting…" : "Delete all my data"}
+            </button>
           </div>
         </Section>
       </div>

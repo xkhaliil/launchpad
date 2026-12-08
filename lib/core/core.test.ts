@@ -185,6 +185,23 @@ describe("consistency", () => {
       ["headline", "medium"],
     ]);
   });
+
+  it("accepts a headline that adds skills after the role", () => {
+    expect(
+      findIssues(base, [
+        {
+          id: "gh",
+          label: "GitHub",
+          values: { headline: "Full-stack developer · Go, Python · Berlin" },
+        },
+      ]),
+    ).toEqual([]);
+    expect(
+      findIssues(base, [
+        { id: "gh", label: "GitHub", values: { headline: "Full-stack" } },
+      ]),
+    ).toHaveLength(1);
+  });
 });
 
 describe("evaluate", () => {

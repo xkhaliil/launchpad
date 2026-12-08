@@ -20,6 +20,8 @@ export const btn = {
   primary: `${buttonBase} h-10 bg-ink px-4 text-sm text-paper hover:bg-ink/85`,
   accent: `${buttonBase} h-10 bg-accent px-4 text-sm text-surface hover:bg-accent-strong`,
   secondary: `${buttonBase} h-10 border border-ink/15 bg-surface px-4 text-sm text-ink hover:border-ink/35`,
+  /** For what deletes or takes something away. */
+  danger: `${buttonBase} h-10 bg-danger px-4 text-sm text-surface hover:bg-danger/85`,
   ghost: `${buttonBase} h-10 px-3 text-sm text-ink-muted hover:bg-ink/5 hover:text-ink`,
   icon: `${buttonBase} size-10 text-ink-muted hover:bg-ink/5 hover:text-ink`,
   small: `${buttonBase} h-8 border border-ink/15 bg-surface px-3 text-[13px] text-ink hover:border-ink/35`,
@@ -282,7 +284,7 @@ export function TextArea({
   );
 }
 
-/** Says plainly that something only works in the demo. */
+/** Says plainly that something is not available yet. */
 export function DemoNote({ children }: { children: ReactNode }) {
   return (
     <p className="rounded-2xl bg-accent-soft px-4 py-3 text-sm leading-6 text-accent-strong">
@@ -312,10 +314,4 @@ export function formatMonth(value: string | null): string {
   return month >= 1 && month <= 12 ? `${names[month - 1]} ${year}` : value;
 }
 
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "?";
-  return (
-    (words[0][0] ?? "") + (words.length > 1 ? words[words.length - 1][0] : "")
-  ).toUpperCase();
-}
+export { initials } from "@/lib/core/avatar";

@@ -10,8 +10,9 @@ import type {
   Project,
   SkillCategory,
 } from "@/lib/core/types";
-import { profileCompleteness } from "@/lib/demo/selectors";
-import { newId, updateProfile, useDemo } from "@/lib/demo/store";
+import { profileCompleteness } from "@/lib/state/selectors";
+import { ask } from "@/lib/state/questions";
+import { newId, updateProfile, useAppState } from "@/lib/state/store";
 import { ScreenMotion } from "../motion";
 import {
   btn,
@@ -47,7 +48,27 @@ function updateItem<T extends { id: string }>(
   }));
 }
 
-function removeItem(key: ListKey, id: string) {
+/** True when anything was filled in: a blank new item goes without asking. */
+function hasContent(item: object): boolean {
+  return Object.entries(item).some(([key, value]) =>
+    key === "id"
+      ? false
+      : typeof value === "string"
+        ? value.trim() !== ""
+        : Array.isArray(value)
+          ? value.some((entry) => String(entry).trim() !== "")
+          : false,
+  );
+}
+
+async function removeItem(
+  key: ListKey,
+  item: { id: string },
+  kind: string,
+  title: string,
+) {
+  if (hasContent(item) && !(await ask.removeProfileItem(kind, title))) return;
+  const id = item.id;
   updateProfile((profile) => ({
     ...profile,
     [key]: (profile[key] as { id: string }[]).filter((item) => item.id !== id),
@@ -395,7 +416,7 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 export function ProfileScreen() {
-  const { profile } = useDemo();
+  const { profile } = useAppState();
 
   return (
     <ScreenMotion id="profile" className="space-y-8">
@@ -532,7 +553,7 @@ export function ProfileScreen() {
                   set("experiences", [
                     ...profile.experiences,
                     {
-                      id: newId("exp"),
+                      id: newId(),
                       company: "",
                       title: "",
                       location: "",
@@ -555,7 +576,14 @@ export function ProfileScreen() {
                     .join(" · ")}
                   startOpen={!item.title}
                   removeLabel="Remove this experience"
-                  onRemove={() => removeItem("experiences", item.id)}
+                  onRemove={() =>
+                    removeItem(
+                      "experiences",
+                      item,
+                      "experience",
+                      item.title || "New experience",
+                    )
+                  }
                 >
                   <ExperienceFields item={item} />
                 </ItemRow>
@@ -573,7 +601,7 @@ export function ProfileScreen() {
                   set("projects", [
                     ...profile.projects,
                     {
-                      id: newId("proj"),
+                      id: newId(),
                       name: "",
                       description: "",
                       tech: [],
@@ -592,7 +620,14 @@ export function ProfileScreen() {
                   meta={item.tech.join(" · ") || item.description}
                   startOpen={!item.name}
                   removeLabel="Remove this project"
-                  onRemove={() => removeItem("projects", item.id)}
+                  onRemove={() =>
+                    removeItem(
+                      "projects",
+                      item,
+                      "project",
+                      item.name || "New project",
+                    )
+                  }
                 >
                   <ProjectFields item={item} />
                 </ItemRow>
@@ -610,7 +645,7 @@ export function ProfileScreen() {
                   set("educations", [
                     ...profile.educations,
                     {
-                      id: newId("edu"),
+                      id: newId(),
                       school: "",
                       degree: "",
                       field: "",
@@ -635,7 +670,16 @@ export function ProfileScreen() {
                     .join(" · ")}
                   startOpen={!item.school}
                   removeLabel="Remove this education"
-                  onRemove={() => removeItem("educations", item.id)}
+                  onRemove={() =>
+                    removeItem(
+                      "educations",
+                      item,
+                      "education",
+                      [item.degree, item.field].filter(Boolean).join(" ") ||
+                        item.school ||
+                        "New education",
+                    )
+                  }
                 >
                   <EducationFields item={item} />
                 </ItemRow>

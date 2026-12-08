@@ -1,31 +1,36 @@
+import { currentUser } from "@/lib/server/auth";
+import { db } from "@/lib/server/db";
+
 export type SessionUser = {
   name: string;
+  /** The GitHub or Google profile picture, when signed in with one. */
+  avatarUrl: string | null;
 };
 
 /**
- * The signed-in user, or `null` for a visitor.
- *
- * Sign-in is not built yet (plan.md, Phase 1: Supabase Auth), so this returns
- * `null` for everyone. This function is the one place the rest of the app asks
- * "who is signed in?", so real sign-in only has to change this file.
- *
- * Development only: set `MOCK_USER_NAME` in `.env.local` to preview the
- * signed-in state. It is ignored in production.
+ * The signed-in visitor for the landing page navbar, or `null`. The name is
+ * the profile's full name, or the start of the email before onboarding.
  */
 export async function getCurrentUser(): Promise<SessionUser | null> {
-  const mockName = process.env.MOCK_USER_NAME?.trim();
-  if (process.env.NODE_ENV !== "production" && mockName) {
-    return { name: mockName };
+  try {
+    const user = await currentUser();
+    if (!user) return null;
+    // Without the database the email still gives a name.
+    const profile = await Promise.resolve()
+      .then(() =>
+        db().profile.findUnique({
+          where: { userId: user.id },
+          select: { fullName: true },
+        }),
+      )
+      .catch(() => null);
+    return {
+      name: profile?.fullName.trim() || user.email.split("@")[0] || "You",
+      avatarUrl: user.avatarUrl ?? null,
+    };
+  } catch {
+    return null;
   }
-  return null;
 }
 
-/** Up to two initials for an avatar: first and last word of the name. */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "?";
-
-  const first = Array.from(words[0])[0];
-  const last = words.length > 1 ? Array.from(words[words.length - 1])[0] : "";
-  return (first + last).toUpperCase();
-}
+export { initials } from "@/lib/core/avatar";

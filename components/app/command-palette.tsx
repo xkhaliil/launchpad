@@ -3,7 +3,7 @@
 import { ArrowUpRight, CornerDownLeft, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { AppMetrics } from "@/lib/demo/selectors";
+import type { AppMetrics } from "@/lib/state/selectors";
 import { NAV } from "./nav";
 
 type Command = {

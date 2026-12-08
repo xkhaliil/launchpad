@@ -242,6 +242,19 @@ describe("proposals", () => {
     expect(calls[2].summary).toContain("create README.md on main");
   });
 
+  it("keeps an existing README when the proposal leaves it empty", () => {
+    const kept = draft({ readme: "" });
+    expect(validateDraft(kept, { hasReadme: true })).toEqual([]);
+    expect(validateDraft(kept)).toEqual([
+      "This repo has no README yet: write one.",
+    ]);
+    const calls = planCalls(repo({ files: facts(["README.md"]) }), kept);
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      "PATCH /repos/ada/demo",
+      "PUT /repos/ada/demo/topics",
+    ]);
+  });
+
   it("explains failed writes in plain words", () => {
     expect(describeApplyError(409)).toContain("changed on GitHub");
   });
