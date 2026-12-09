@@ -1,10 +1,9 @@
-import { ArrowRight } from "lucide-react";
-import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { APP_NAME } from "@/lib/site";
+import { StartButton, StartLink } from "./account";
 import { HeroArt } from "./hero-art";
 import { HeroMotion } from "./hero-motion";
-import { buttonPrimary, buttonSecondary, container } from "./ui";
+import { buttonSecondary, container } from "./ui";
 
 /**
  * One headline line. The outer span is a mask and the inner one slides up into
@@ -59,14 +58,13 @@ export function Hero() {
               data-hero-hide
               className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center"
             >
-              <Link
-                href="/signup"
-                data-magnetic
-                className={`${buttonPrimary} h-12 px-6 text-base`}
+              <Suspense
+                fallback={
+                  <StartLink signedIn={false} className="h-12 px-6 text-base" />
+                }
               >
-                Get started
-                <ArrowRight className="size-4" aria-hidden />
-              </Link>
+                <StartButton className="h-12 px-6 text-base" />
+              </Suspense>
               <a
                 href="#how-it-works"
                 className={`${buttonSecondary} h-12 px-6 text-base`}

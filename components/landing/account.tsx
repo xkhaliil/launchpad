@@ -1,19 +1,23 @@
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { Avatar } from "@/components/avatar";
-import { getCurrentUser, type SessionUser } from "@/lib/auth/session";
-import { buttonPrimary } from "./ui";
+import { getCurrentUser } from "@/lib/auth/session";
+import { AccountMenu } from "./account-menu";
+import { buttonPrimary, buttonSecondary } from "./ui";
 
-/** Right-hand side of the navbar: an avatar when signed in, buttons when not. */
+/*
+ * The parts of the landing page that depend on who is visiting. Each is an
+ * async server component behind a Suspense boundary (app/page.tsx), with the
+ * visitor's version as the fallback: the links are in the page's HTML even
+ * before (or without) scripts, and signed-in visitors see their own.
+ */
+
+/** Right-hand side of the navbar: an account menu when signed in, buttons when not. */
 export async function Account() {
   const user = await getCurrentUser();
-  return user ? <UserAvatar user={user} /> : <AuthButtons />;
+  return user ? <AccountMenu user={user} /> : <AuthButtons />;
 }
 
-/**
- * Log in and sign up. Also what the navbar shows while the signed-in state is
- * being looked up, so the links are in the page's HTML even before (or
- * without) scripts.
- */
+/** Log in and sign up. */
 export function AuthButtons() {
   return (
     <div className="flex items-center gap-1.5">
@@ -41,7 +45,7 @@ export async function MobileAccount() {
       href="/dashboard"
       className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-full bg-paper text-base font-medium text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-glow-1 active:bg-paper/85"
     >
-      Open the app
+      Go to dashboard
     </Link>
   ) : (
     <MobileAuthLinks />
@@ -70,19 +74,47 @@ export function MobileAuthLinks() {
   );
 }
 
-function UserAvatar({ user }: { user: SessionUser }) {
+/** The main button: "Get started" for visitors, the dashboard when signed in. */
+export function StartLink({
+  signedIn,
+  className,
+}: {
+  signedIn: boolean;
+  className: string;
+}) {
   return (
     <Link
-      href="/dashboard"
-      aria-label={`Signed in as ${user.name}. Open the app`}
-      title={user.name}
-      className="grid size-9 place-items-center rounded-full ring-2 ring-surface/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      href={signedIn ? "/dashboard" : "/signup"}
+      data-magnetic
+      className={`${buttonPrimary} ${className}`}
     >
-      <Avatar
-        name={user.name}
-        src={user.avatarUrl}
-        className="size-9 text-sm font-semibold"
-      />
+      {signedIn ? "Go to dashboard" : "Get started"}
+      <ArrowRight className="size-4" aria-hidden />
     </Link>
   );
+}
+
+export async function StartButton({ className }: { className: string }) {
+  const user = await getCurrentUser();
+  return <StartLink signedIn={user !== null} className={className} />;
+}
+
+/** The closing call to action: start or log in, or back to the dashboard. */
+export function FinalLinks({ signedIn }: { signedIn: boolean }) {
+  const size = "h-12 w-full px-6 text-base sm:w-auto";
+  return (
+    <>
+      <StartLink signedIn={signedIn} className={size} />
+      {signedIn ? null : (
+        <Link href="/login" className={`${buttonSecondary} ${size}`}>
+          Log in
+        </Link>
+      )}
+    </>
+  );
+}
+
+export async function FinalButtons() {
+  const user = await getCurrentUser();
+  return <FinalLinks signedIn={user !== null} />;
 }

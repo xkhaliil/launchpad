@@ -17,7 +17,12 @@ describe("getCurrentUser", () => {
     vi.stubEnv("LAUNCHPAD_DEV_USER_ID", "00000000-0000-4000-8000-000000000001");
     vi.stubEnv("LAUNCHPAD_DEV_USER_EMAIL", "ada@example.com");
     vi.stubEnv("DATABASE_URL", "");
-    expect(await getCurrentUser()).toEqual({ name: "ada", avatarUrl: null });
+    expect(await getCurrentUser()).toEqual({
+      name: "ada",
+      email: "ada@example.com",
+      avatarUrl: null,
+      plan: "free",
+    });
   });
 
   it("never uses the development sign-in in production", async () => {

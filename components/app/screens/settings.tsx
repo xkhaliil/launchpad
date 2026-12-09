@@ -255,7 +255,7 @@ export function SettingsScreen() {
             onClick={signOutSafely}
           >
             <LogOut className="size-4" aria-hidden />
-            Sign out
+            Log out
           </button>
         </Section>
 

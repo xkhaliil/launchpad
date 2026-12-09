@@ -159,9 +159,9 @@ export const ask = {
 
   signOutUnsaved: () =>
     confirmAction({
-      title: "Sign out with unsaved changes?",
-      body: "Some of your latest changes could not be saved yet. Check your connection: signing out now loses them.",
-      confirmLabel: "Sign out anyway",
+      title: "Log out with unsaved changes?",
+      body: "Some of your latest changes could not be saved yet. Check your connection: logging out now loses them.",
+      confirmLabel: "Log out anyway",
       cancelLabel: "Stay",
       tone: "danger",
     }),

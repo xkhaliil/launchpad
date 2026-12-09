@@ -10,9 +10,9 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip static files (the MediaPipe runtime too) and the Stripe and
-  // Supabase hooks: no session there.
+  // Skip static files (the MediaPipe runtime too), the Stripe and Supabase
+  // hooks (no session there) and logging out (it clears the session itself).
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|fonts/|textures/|mediapipe/|api/stripe/|api/auth/email|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|woff2?|wasm)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|fonts/|textures/|mediapipe/|api/stripe/|api/auth/email|auth/sign-out|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|woff2?|wasm)$).*)",
   ],
 };

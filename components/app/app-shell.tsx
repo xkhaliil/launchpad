@@ -249,8 +249,7 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
             }}
             className={`${item} w-full`}
           >
-            <LogOut aria-hidden className="size-4" strokeWidth={1.75} /> Sign
-            out
+            <LogOut aria-hidden className="size-4" strokeWidth={1.75} /> Log out
           </button>
         </div>
       ) : null}
@@ -726,28 +725,74 @@ function MoreSheet({
               </ul>
             </div>
           ))}
-          <div className="mt-4 flex items-center gap-3 rounded-2xl bg-surface p-3 ring-1 ring-line">
-            <Avatar
-              name={profile.fullName}
-              src={account.avatarUrl}
-              pixels={40}
-              className="size-10 text-xs"
-            />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">
-                {profile.fullName}
+          {/* The person, with the account's actions (the sidebar's menu on
+              larger screens). */}
+          <div className="mt-4 overflow-hidden rounded-2xl bg-surface ring-1 ring-line">
+            <div className="flex items-center gap-3 border-b border-line p-3">
+              <Avatar
+                name={profile.fullName}
+                src={account.avatarUrl}
+                pixels={40}
+                className="size-10 text-xs"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">
+                  {profile.fullName}
+                </span>
+                <span className="block truncate text-xs text-ink-muted">
+                  {plan === "pro" ? "Pro" : "Free"} plan · {account.email}
+                </span>
               </span>
-              <span className="block truncate text-xs text-ink-muted">
-                {plan === "pro" ? "Pro" : "Free"} plan · {account.email}
-              </span>
-            </span>
-            <Link
-              href="/"
-              onClick={onClose}
-              className={`text-sm text-ink-muted ${focusRing}`}
-            >
-              Website
-            </Link>
+            </div>
+            <ul>
+              {plan === "free" ? (
+                <li className="border-b border-line">
+                  <Link
+                    href="/settings#plan"
+                    onClick={onClose}
+                    className={`flex min-h-13 items-center gap-3 px-4 text-[15px] ${focusRing}`}
+                  >
+                    <Sparkles
+                      aria-hidden
+                      strokeWidth={1.75}
+                      className="size-5 text-accent"
+                    />
+                    Upgrade to Pro
+                  </Link>
+                </li>
+              ) : null}
+              <li className="border-b border-line">
+                <Link
+                  href="/"
+                  onClick={onClose}
+                  className={`flex min-h-13 items-center gap-3 px-4 text-[15px] ${focusRing}`}
+                >
+                  <House
+                    aria-hidden
+                    strokeWidth={1.75}
+                    className="size-5 text-ink/50"
+                  />
+                  Back to the website
+                </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    onClose();
+                    await signOutSafely();
+                  }}
+                  className={`flex min-h-13 w-full items-center gap-3 px-4 text-left text-[15px] ${focusRing}`}
+                >
+                  <LogOut
+                    aria-hidden
+                    strokeWidth={1.75}
+                    className="size-5 text-ink/50"
+                  />
+                  Log out
+                </button>
+              </li>
+            </ul>
           </div>
         </nav>
       </div>

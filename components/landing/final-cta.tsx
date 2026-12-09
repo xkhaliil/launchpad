@@ -1,7 +1,7 @@
-import { ArrowRight } from "lucide-react";
-import Link from "next/link";
+import { Suspense } from "react";
 import { APP_NAME } from "@/lib/site";
-import { buttonPrimary, buttonSecondary, container } from "./ui";
+import { FinalButtons, FinalLinks } from "./account";
+import { container } from "./ui";
 
 /** Closing call to action on a textured gradient card with a slow drifting glow. */
 export function FinalCta() {
@@ -37,20 +37,9 @@ export function FinalCta() {
           data-reveal
           className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"
         >
-          <Link
-            href="/signup"
-            data-magnetic
-            className={`${buttonPrimary} h-12 w-full px-6 text-base sm:w-auto`}
-          >
-            Get started
-            <ArrowRight className="size-4" aria-hidden />
-          </Link>
-          <Link
-            href="/login"
-            className={`${buttonSecondary} h-12 w-full px-6 text-base sm:w-auto`}
-          >
-            Log in
-          </Link>
+          <Suspense fallback={<FinalLinks signedIn={false} />}>
+            <FinalButtons />
+          </Suspense>
         </div>
       </div>
     </section>

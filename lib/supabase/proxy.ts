@@ -34,6 +34,21 @@ const devUser = () =>
  * This is the quick check; every server action and route checks again.
  */
 export async function updateSession(request: NextRequest) {
+  // Supabase sends people to the Site URL (/) instead of /auth/callback when
+  // the callback is missing from its allowed redirect URLs: the sign-in
+  // code would sit unused on the home page. Finish the sign-in instead.
+  const { pathname, searchParams } = request.nextUrl;
+  if (
+    pathname === "/" &&
+    (searchParams.has("code") ||
+      searchParams.has("token_hash") ||
+      searchParams.has("error_code"))
+  ) {
+    const callback = new URL("/auth/callback", request.url);
+    callback.search = request.nextUrl.search;
+    return NextResponse.redirect(callback);
+  }
+
   let response = NextResponse.next({ request });
   const env = supabaseEnv();
   if (!env || devUser()) return response;
