@@ -37,6 +37,15 @@ enum SkillCategory {
   other
 }
 
+/// Where an application stands.
+enum ApplicationStatus {
+  saved
+  applied
+  interview
+  offer
+  rejected
+}
+
 /// Documents Launchpad writes for the student.
 enum DocumentType {
   cv
@@ -363,18 +372,32 @@ model GithubChange {
 }
 
 model JobAd {
-  id        String   @id @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  company   String   @default("")
-  title     String   @default("")
-  url       String?
-  rawText   String   @map("raw_text")
+  id          String            @id @db.Uuid
+  userId      String            @map("user_id") @db.Uuid
+  company     String            @default("")
+  title       String            @default("")
+  url         String?
+  rawText     String            @map("raw_text")
   /// { required, niceToHave }
-  keywords  Json?
-  seniority String?
-  tailored  Boolean  @default(false)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  keywords    Json?
+  seniority   String?
+  tailored    Boolean           @default(false)
+  /// The application tracker: where it stands and what is known about it.
+  status      ApplicationStatus @default(saved)
+  location    String            @default("")
+  /// "remote", "hybrid" or "onsite"; null when unknown.
+  workMode    String?           @map("work_mode")
+  salary      String            @default("")
+  contact     String            @default("")
+  notes       String            @default("")
+  prepNotes   String            @default("") @map("prep_notes")
+  deadline    DateTime?         @db.Date
+  appliedOn   DateTime?         @map("applied_on") @db.Date
+  interviewAt DateTime?         @map("interview_at")
+  /// [{ at, kind, text }]: status changes, notes, emails sent.
+  events      Json              @default("[]")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
 
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   documents Document[]

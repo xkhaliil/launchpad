@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { BANNER_DESIGNS } from "@/lib/linkedin/banner";
 import { LINKEDIN_FIELDS, WEBSITE_TEMPLATES } from "@/lib/state/catalog";
 
 /*
@@ -10,6 +11,18 @@ const text = (max: number) => z.string().max(max);
 const short = text(300);
 const list = <T extends z.ZodType>(item: T, max = 50) => z.array(item).max(max);
 const bullets = list(text(1000), 30);
+/** A calendar day, "YYYY-MM-DD". */
+const day = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+
+/** An application's history (job_ads.events). */
+export const applicationEventsSchema = list(
+  z.object({
+    at: z.iso.datetime({ offset: true }),
+    kind: z.enum(["added", "status", "note", "email"]),
+    text: text(1000),
+  }),
+  200,
+);
 const month = text(20);
 
 const experience = z.object({
@@ -88,7 +101,11 @@ export const patchSchema = z
     sources: z.object({ linkedin: platformValues, github: platformValues }),
     linkedin: z.object({
       done: list(z.enum(LINKEDIN_FIELDS), 10),
-      banner: z.number().int().min(0).max(2),
+      banner: z
+        .number()
+        .int()
+        .min(0)
+        .max(BANNER_DESIGNS.length - 1),
       colour: z.string().regex(/^#[0-9a-f]{6}$/i),
     }),
     coverLetter: text(20000),
@@ -101,6 +118,18 @@ export const patchSchema = z
         addedOn: text(40),
         tailored: z.boolean(),
         letter: text(20000).optional(),
+        url: text(2000),
+        status: z.enum(["saved", "applied", "interview", "offer", "rejected"]),
+        location: short,
+        workMode: z.enum(["remote", "hybrid", "onsite"]).nullable(),
+        salary: short,
+        contact: short,
+        notes: text(10000),
+        prepNotes: text(10000),
+        deadline: day.nullable(),
+        appliedOn: day.nullable(),
+        interviewAt: z.iso.datetime({ offset: true }).nullable(),
+        events: applicationEventsSchema,
       }),
       100,
     ),

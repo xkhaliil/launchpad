@@ -97,6 +97,20 @@ describe.skipIf(!url)("saving and loading a student's data", () => {
     expect(loaded.jobAds.find((ad) => ad.tailored)?.letter).toBe(
       "A tailored letter.",
     );
+    // The tracker: status, details, calendar days and history come back.
+    const applied = loaded.jobAds.find((ad) => ad.status === "applied");
+    expect(applied).toMatchObject({
+      status: "applied",
+      appliedOn: "2026-11-12",
+      workMode: "hybrid",
+      location: "Berlin",
+      contact: "Ana Rivera",
+      url: "https://jobs.example.com/helio/junior-backend",
+    });
+    expect(applied?.events.map((item) => item.kind)).toEqual([
+      "added",
+      "status",
+    ]);
     expect(loaded.website).toEqual({
       template: "developer",
       colour: "#047857",

@@ -25,12 +25,20 @@ import type {
   PlatformValues,
   StatePatch,
   UploadedDoc,
+  WorkMode,
 } from "@/lib/state/types";
 import { toAiSettings } from "./ai/keys";
 import type { SessionUser } from "./auth";
 import { db } from "./db";
 import { ensurePortfolioSlug } from "./portfolio-slug";
-import { linkedinAiSchema, patchSchema, uuidOr } from "./validate";
+import {
+  applicationEventsSchema,
+  linkedinAiSchema,
+  patchSchema,
+  uuidOr,
+} from "./validate";
+
+const WORK_MODES = new Set<string>(["remote", "hybrid", "onsite"]);
 
 /*
  * The student's data: read from Postgres into the app's state, and written
@@ -316,6 +324,20 @@ export async function loadState(user: SessionUser): Promise<AppState> {
       text: ad.rawText,
       addedOn: ad.createdAt.toISOString(),
       tailored: ad.tailored,
+      url: ad.url ?? "",
+      status: ad.status,
+      location: ad.location,
+      workMode: WORK_MODES.has(ad.workMode ?? "")
+        ? (ad.workMode as WorkMode)
+        : null,
+      salary: ad.salary,
+      contact: ad.contact,
+      notes: ad.notes,
+      prepNotes: ad.prepNotes,
+      deadline: ad.deadline?.toISOString().slice(0, 10) ?? null,
+      appliedOn: ad.appliedOn?.toISOString().slice(0, 10) ?? null,
+      interviewAt: ad.interviewAt?.toISOString() ?? null,
+      events: applicationEventsSchema.safeParse(ad.events).data ?? [],
       ...(ad.documents[0]
         ? { letter: str(record(ad.documents[0].content).text) }
         : {}),
@@ -545,6 +567,21 @@ export async function saveState(user: SessionUser, input: unknown) {
             title: ad.title,
             rawText: ad.text,
             tailored: ad.tailored,
+            url: ad.url || null,
+            status: ad.status,
+            location: ad.location,
+            workMode: ad.workMode,
+            salary: ad.salary,
+            contact: ad.contact,
+            notes: ad.notes,
+            prepNotes: ad.prepNotes,
+            // Dates are calendar days: stored as midnight UTC.
+            deadline: ad.deadline ? new Date(`${ad.deadline}T00:00:00Z`) : null,
+            appliedOn: ad.appliedOn
+              ? new Date(`${ad.appliedOn}T00:00:00Z`)
+              : null,
+            interviewAt: ad.interviewAt ? new Date(ad.interviewAt) : null,
+            events: ad.events as unknown as Prisma.InputJsonValue,
           };
           // updateMany keeps the write inside this user's rows.
           const { count } = await tx.jobAd.updateMany({

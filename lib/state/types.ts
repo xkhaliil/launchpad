@@ -17,6 +17,20 @@ import type { DocType, LinkedinField, WebsiteTemplate } from "./catalog";
 
 export type ChangeStatus = "proposed" | "applied" | "skipped";
 
+export type ApplicationStatus =
+  "saved" | "applied" | "interview" | "offer" | "rejected";
+
+export type WorkMode = "remote" | "hybrid" | "onsite";
+
+/** One line of an application's history. */
+export type ApplicationEvent = {
+  /** ISO instant. */
+  at: string;
+  kind: "added" | "status" | "note" | "email";
+  text: string;
+};
+
+/** A job ad, and the application to it (the tracker on /jobs). */
 export type JobAd = {
   id: string;
   company: string;
@@ -27,6 +41,22 @@ export type JobAd = {
   tailored: boolean;
   /** The tailored cover letter, once drafted. */
   letter?: string;
+  /** The posting's address. */
+  url: string;
+  status: ApplicationStatus;
+  location: string;
+  workMode: WorkMode | null;
+  salary: string;
+  /** Who to write to: a name, an email, or both. */
+  contact: string;
+  notes: string;
+  prepNotes: string;
+  /** "YYYY-MM-DD". */
+  deadline: string | null;
+  appliedOn: string | null;
+  /** ISO instant. */
+  interviewAt: string | null;
+  events: ApplicationEvent[];
 };
 
 /** A file in the documents pack, as stored (compressed). */

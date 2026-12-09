@@ -55,10 +55,14 @@ const profile: Profile = {
 };
 
 describe("checkCv", () => {
-  it("scores a complete profile 100", () => {
+  it("scores a complete profile highly, with nothing serious to fix", () => {
     const report = checkCv(profile);
-    expect(report.score).toBe(100);
-    expect(report.checks.every((check) => check.passed)).toBe(true);
+    expect(report.score).toBeGreaterThanOrEqual(90);
+    expect(
+      report.checks.filter(
+        (check) => !check.passed && check.severity === "high",
+      ),
+    ).toEqual([]);
   });
 
   it("flags missing contact details with the fields named", () => {

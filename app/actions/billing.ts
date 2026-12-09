@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { appUrl } from "@/lib/app-url";
 import { NotSignedIn, requireUser, type SessionUser } from "@/lib/server/auth";
 import {
   checkoutUrl,
@@ -25,7 +26,7 @@ export type BillingSlices = Pick<AppState, "plan" | "billing">;
 async function origin(): Promise<string> {
   // Next checks that a server action's Origin matches the host.
   const sent = (await headers()).get("origin");
-  return (sent ?? process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+  return sent ? sent.replace(/\/$/, "") : appUrl();
 }
 
 async function run<T>(

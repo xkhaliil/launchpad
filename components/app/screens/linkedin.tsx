@@ -1,40 +1,32 @@
 "use client";
 
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  Download,
-  ImageUp,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Sparkles } from "lucide-react";
 import posthog from "posthog-js";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { aiReady } from "@/lib/core/ai-vendors";
+import { BANNER_DESIGNS } from "@/lib/linkedin/banner";
 import { setLinkedinDone } from "@/lib/state/actions";
 import { writeLinkedinTexts } from "@/lib/state/ai";
-import {
-  ACCENT_COLOURS,
-  type LinkedinField,
-  LINKEDIN_FIELDS,
-} from "@/lib/state/catalog";
+import { type LinkedinField, LINKEDIN_FIELDS } from "@/lib/state/catalog";
 import { linkedinAiStale } from "@/lib/state/linkedin";
+import { useLinkedinMedia } from "@/lib/state/linkedin-media";
 import { notify } from "@/lib/state/notices";
 import { ask } from "@/lib/state/questions";
-import { updateAppState, useAppState } from "@/lib/state/store";
+import { useAppState } from "@/lib/state/store";
 import { linkedinText } from "@/lib/state/suggestions";
+import { Avatar } from "../../avatar";
 import { CopyButton } from "../copy-button";
 import { ScreenMotion } from "../motion";
 import { useReview } from "../review";
+import { Badge, btn, Card, listClass, PageHeader } from "../ui";
 import {
-  Badge,
-  btn,
-  Card,
-  initials,
-  listClass,
-  PageHeader,
-  Segmented,
-} from "../ui";
+  BannerCanvas,
+  BannerTool,
+  PHOTO_SPOT,
+  useBannerContent,
+  useBannerFonts,
+} from "./linkedin-media";
+import { PhotoTool, PortraitCanvas } from "./linkedin-photo";
 
 const FIELD_NAMES: Record<LinkedinField, string> = {
   headline: "Headline",
@@ -51,268 +43,41 @@ const LIMITS: Partial<Record<LinkedinField, number>> = {
   about: 2600,
 };
 
-/** Draws the banner (1584 × 396, LinkedIn's size) on a canvas. */
-function drawBanner(
-  canvas: HTMLCanvasElement,
-  {
-    name,
-    role,
-    skills,
-    colour,
-    template,
-  }: {
-    name: string;
-    role: string;
-    skills: string;
-    colour: string;
-    template: number;
-  },
-) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  const W = 1584;
-  const H = 396;
-  canvas.width = W;
-  canvas.height = H;
-  const font = getComputedStyle(document.body).fontFamily;
-
-  if (template === 0) {
-    const gradient = ctx.createLinearGradient(0, 0, W, H);
-    gradient.addColorStop(0, "#ffe6ad");
-    gradient.addColorStop(0.55, "#ffcfa3");
-    gradient.addColorStop(1, "#ffd3dc");
-    ctx.fillStyle = gradient;
-  } else if (template === 1) {
-    ctx.fillStyle = "#1a1613";
-  } else {
-    ctx.fillStyle = colour;
-  }
-  ctx.fillRect(0, 0, W, H);
-
-  // A soft circle of the accent colour as decoration (away from the photo area).
-  ctx.globalAlpha = template === 2 ? 0.18 : 0.35;
-  ctx.fillStyle = template === 2 ? "#ffffff" : colour;
-  ctx.beginPath();
-  ctx.arc(W - 120, 60, 260, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-
-  // Text sits centre-right: the profile photo covers the bottom left.
-  const light = template !== 0;
-  ctx.fillStyle = light ? "#fdfaf5" : "#1a1613";
-  ctx.textBaseline = "alphabetic";
-  ctx.font = `500 76px ${font}`;
-  ctx.fillText(name, 560, 180);
-  ctx.font = `400 40px ${font}`;
-  ctx.globalAlpha = 0.8;
-  ctx.fillText(role, 560, 240);
-  ctx.font = `400 30px ${font}`;
-  ctx.globalAlpha = 0.65;
-  ctx.fillText(skills, 560, 300);
-  ctx.globalAlpha = 1;
-}
-
-function download(canvas: HTMLCanvasElement, fileName: string) {
-  const link = document.createElement("a");
-  link.download = fileName;
-  link.href = canvas.toDataURL("image/png");
-  link.click();
-}
-
-const BANNER_STYLES = [
-  { value: "0", label: "Warm" },
-  { value: "1", label: "Dark" },
-  { value: "2", label: "Colour" },
-] as const;
-
-function BannerTool() {
-  const { profile, linkedin } = useAppState();
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const skills = profile.skills
-    .slice(0, 4)
-    .map((skill) => skill.name)
-    .join("  ·  ");
-
-  useEffect(() => {
-    if (!canvas.current) return;
-    drawBanner(canvas.current, {
-      name: profile.fullName,
-      role: profile.headline,
-      skills,
-      colour: linkedin.colour,
-      template: linkedin.banner,
-    });
-  }, [
-    profile.fullName,
-    profile.headline,
-    skills,
-    linkedin.colour,
-    linkedin.banner,
-  ]);
-
+/** The top of a LinkedIn profile, in our own styling: banner and photo. */
+function ProfileTop() {
+  const { profile, linkedin, account } = useAppState();
+  const { content } = useBannerContent();
+  const fonts = useBannerFonts();
+  const { photo, edit } = useLinkedinMedia();
+  const design = Math.min(linkedin.banner, BANNER_DESIGNS.length - 1);
   return (
-    <div className="space-y-3">
-      <canvas
-        ref={canvas}
-        aria-label="Banner preview, 1584 by 396 pixels"
-        className="aspect-[4/1] w-full rounded-xl ring-1 ring-line"
+    <div className="relative">
+      <BannerCanvas
+        design={design}
+        content={content}
+        colour={linkedin.colour}
+        fonts={fonts}
+        label={`Your banner: ${BANNER_DESIGNS[design].name}`}
       />
-      <div className="flex flex-wrap items-center gap-3">
-        <Segmented
-          label="Banner style"
-          value={String(linkedin.banner) as "0" | "1" | "2"}
-          options={BANNER_STYLES}
-          onChange={(value) =>
-            updateAppState((s) => ({
-              ...s,
-              linkedin: { ...s.linkedin, banner: Number(value) },
-            }))
-          }
-        />
-        <div className="flex gap-1.5" role="radiogroup" aria-label="Colour">
-          {ACCENT_COLOURS.map((colour) => (
-            <button
-              key={colour}
-              type="button"
-              role="radio"
-              aria-label={`Colour ${colour}`}
-              aria-checked={linkedin.colour === colour}
-              onClick={() =>
-                updateAppState((s) => ({
-                  ...s,
-                  linkedin: { ...s.linkedin, colour },
-                }))
-              }
-              className={`size-7 rounded-full ring-offset-2 ring-offset-paper ${linkedin.colour === colour ? "ring-2 ring-ink" : ""}`}
-              style={{ background: colour }}
-            />
-          ))}
-        </div>
-      </div>
-      <button
-        type="button"
-        className={btn.primary}
-        onClick={() => {
-          if (!canvas.current) return;
-          download(canvas.current, "linkedin-banner.png");
-          setLinkedinDone("banner", true);
-        }}
-      >
-        <Download className="size-4" aria-hidden />
-        Download banner
-      </button>
-    </div>
-  );
-}
-
-const PHOTO_BACKGROUNDS = [
-  "#f4eee4",
-  "#ffcfa3",
-  "#d6e4ff",
-  "#1a1613",
-  "#ffffff",
-];
-
-function PhotoTool() {
-  const { profile } = useAppState();
-  const [source, setSource] = useState<string | null>(null);
-  const [background, setBackground] = useState(PHOTO_BACKGROUNDS[0]);
-
-  const exportPhoto = () => {
-    if (!source) return;
-    const image = new Image();
-    image.onload = () => {
-      const size = 400;
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.fillStyle = background;
-      ctx.fillRect(0, 0, size, size);
-      // Centre-crop to a square.
-      const side = Math.min(image.width, image.height);
-      ctx.drawImage(
-        image,
-        (image.width - side) / 2,
-        (image.height - side) / 2,
-        side,
-        side,
-        0,
-        0,
-        size,
-        size,
-      );
-      download(canvas, "profile-photo-400.png");
-      setLinkedinDone("photo", true);
-    };
-    image.src = source;
-  };
-
-  return (
-    <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
       <div
-        className="grid size-28 shrink-0 place-items-center overflow-hidden rounded-full ring-1 ring-line"
-        style={{ background }}
+        className="absolute aspect-square overflow-hidden rounded-full border-4 border-surface bg-ink"
+        style={PHOTO_SPOT}
       >
-        {source ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a local preview of the user's own file
-          <img
-            src={source}
-            alt="Your photo, cropped to a circle"
-            className="size-full object-cover"
+        {photo.status === "ready" ? (
+          <PortraitCanvas
+            portrait={photo.portrait}
+            edit={edit}
+            size={160}
+            fill
           />
         ) : (
-          <span className="text-2xl font-medium text-ink/60">
-            {initials(profile.fullName)}
-          </span>
+          <Avatar
+            name={profile.fullName}
+            src={account.avatarUrl}
+            pixels={160}
+            className="size-full text-xl"
+          />
         )}
-      </div>
-      <div className="space-y-3">
-        <div className="flex gap-1.5" role="radiogroup" aria-label="Background">
-          {PHOTO_BACKGROUNDS.map((colour) => (
-            <button
-              key={colour}
-              type="button"
-              role="radio"
-              aria-checked={background === colour}
-              aria-label={`Background ${colour}`}
-              onClick={() => setBackground(colour)}
-              className={`size-7 rounded-full ring-1 ring-line ring-offset-2 ring-offset-paper ${background === colour ? "ring-2 ring-ink" : ""}`}
-              style={{ background: colour }}
-            />
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <label className={`${btn.secondary} cursor-pointer`}>
-            <ImageUp className="size-4" aria-hidden />
-            {source ? "Another photo" : "Choose a photo"}
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const reader = new FileReader();
-                reader.onload = () => setSource(String(reader.result));
-                reader.readAsDataURL(file);
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            className={btn.primary}
-            disabled={!source}
-            onClick={exportPhoto}
-          >
-            <Download className="size-4" aria-hidden />
-            Download
-          </button>
-        </div>
-        <p className="text-xs text-ink-muted">
-          Your photo stays in this browser.
-        </p>
       </div>
     </div>
   );
@@ -395,12 +160,10 @@ export function LinkedinScreen() {
       <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:gap-10">
         {/* A LinkedIn-like preview, in our own styling. */}
         <Card pad="none" className="overflow-hidden xl:sticky xl:top-24">
-          <div className="aspect-[4/1] bg-linear-to-r from-glow-2 via-glow-1 to-glow-3" />
-          <div className="px-5 pb-6 sm:px-6">
-            <div className="-mt-10 grid size-20 place-items-center rounded-full border-4 border-surface bg-ink text-xl font-medium text-paper">
-              {initials(profile.fullName)}
-            </div>
-            <p className="mt-3 text-xl font-medium">{profile.fullName}</p>
+          <ProfileTop />
+          {/* Room for the photo, which hangs below the banner. */}
+          <div className="px-5 pb-6 sm:px-6" style={{ paddingTop: "8%" }}>
+            <p className="text-xl font-medium">{profile.fullName}</p>
             <p className="mt-1 text-sm">{suggestions?.headline ?? "…"}</p>
             <p className="mt-1 text-sm text-ink-muted">{profile.location}</p>
             <div className="mt-6 border-t border-line pt-5">

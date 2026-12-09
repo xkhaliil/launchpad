@@ -25,12 +25,7 @@ function resend(): Resend {
 }
 
 /** Where links in emails point: this site. */
-export function appUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(
-    /\/$/,
-    "",
-  );
-}
+export { appUrl } from "@/lib/app-url";
 
 /** Renders and sends one email. Returns Resend's id. */
 export async function sendEmail(

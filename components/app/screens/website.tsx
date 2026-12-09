@@ -4,6 +4,7 @@ import { ExternalLink, Link2, Monitor, Rocket, Smartphone } from "lucide-react";
 import posthog from "posthog-js";
 import { memo, useMemo, useState } from "react";
 import { Site } from "@/components/sites";
+import { appUrl } from "@/lib/app-url";
 import { type SiteData, siteData } from "@/lib/sites/data";
 import {
   ACCENT_COLOURS,
@@ -105,8 +106,7 @@ export function WebsiteScreen() {
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   // The public address: /portfolio/<name>-<number>, made once onboarded.
   const path = website.slug ? `/portfolio/${website.slug}` : null;
-  const origin = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-  const link = path ? `${origin}${path}` : null;
+  const link = path ? `${appUrl()}${path}` : null;
   const shown = link
     ? link.replace(/^https?:\/\//, "")
     : "Your link appears after onboarding";

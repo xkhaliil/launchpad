@@ -1,43 +1,60 @@
 "use client";
 
-import { ArrowRight, Plus, Sparkles, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarClock,
+  FileText,
+  Mail,
+  MessageSquare,
+  Plus,
+  Search,
+  Send,
+  Sparkles,
+  Trophy,
+  X,
+} from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import posthog from "posthog-js";
-import { type FormEvent, useState } from "react";
 import {
-  findCliches,
-  findPlaceholders,
-  WORD_LIMIT,
-  wordCount,
-} from "@/lib/core/cover-letter";
-import { extractKeywords, matchKeywords } from "@/lib/core/keywords";
-import { can } from "@/lib/core/plans";
-import { draftCoverLetter, readJobAd } from "@/lib/state/ai";
-import type { JobAd } from "@/lib/state/types";
-import { cvText } from "@/lib/state/selectors";
-import { ask } from "@/lib/state/questions";
-import { newId, updateAppState, useAppState } from "@/lib/state/store";
-import { CopyButton } from "../copy-button";
+  type DragEvent,
+  type FormEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { EmailKind } from "@/lib/core/application-emails";
+import {
+  newApplication,
+  type NextStep,
+  nextSteps,
+  relativeDay,
+  shortDate,
+  STATUSES,
+} from "@/lib/core/applications";
+import { atsReport } from "@/lib/core/ats";
+import { readJobAd } from "@/lib/state/ai";
+import { addJob, setJobStatus } from "@/lib/state/applications";
+import { demoNow } from "@/lib/state/clock";
+import { useCvPrefs } from "@/lib/state/cv-prefs";
+import { newId, useAppState } from "@/lib/state/store";
+import type { ApplicationStatus, JobAd } from "@/lib/state/types";
 import { ScreenMotion } from "../motion";
-import { ProNote } from "../upgrade";
-import { Badge, btn, Disclosure, inputClass, PageHeader } from "../ui";
+import { btn, inputClass, PageHeader, Segmented } from "../ui";
+import { GenericDetail, JobDetail, type JobTab } from "./job-detail";
+import { MatchMeter, STATUS_DOT, StatusBadge } from "./job-parts";
 
 /*
- * Applications: one entry per job ad, each with its match score and its own
- * cover letter, plus a generic CV and letter for applications without an ad
- * (plan.md, sections 6.3 and 6.4).
+ * Applications: a tracker for every job the student goes for (plan.md,
+ * sections 6.3 and 6.4). Each ad has a status, dates and details, a match
+ * score from the ATS check, a cover letter, interview prep and emails. "Up
+ * next" says what needs doing; a board shows the pipeline at a glance.
  */
 
 const GENERIC = "generic";
 
-function updateJob(id: string, change: Partial<JobAd>) {
-  updateAppState((state) => ({
-    ...state,
-    jobAds: state.jobAds.map((job) =>
-      job.id === id ? { ...job, ...change } : job,
-    ),
-  }));
-}
+type Filter = "active" | ApplicationStatus | "all";
+type Sort = "recent" | "deadline" | "match";
 
 function AddJobAd({
   onAdded,
@@ -47,6 +64,7 @@ function AddJobAd({
   onCancel: () => void;
 }) {
   const [text, setText] = useState("");
+  const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = async (event: FormEvent) => {
@@ -55,22 +73,15 @@ function AddJobAd({
     setBusy(true);
     const details = await readJobAd(text);
     const id = newId();
-    updateAppState((state) => ({
-      ...state,
-      jobAds: [
-        {
-          id,
-          ...details,
-          text: text.trim(),
-          addedOn: "Today",
-          tailored: false,
-        },
-        ...state.jobAds,
-      ],
-    }));
+    const job = newApplication({ id, ...details, text: text.trim() });
+    addJob(url.trim() ? { ...job, url: url.trim() } : job);
     setBusy(false);
     setText("");
-    posthog.capture("job_ad_added");
+    setUrl("");
+    posthog.capture("job_ad_added", {
+      found_deadline: Boolean(job.deadline),
+      found_work_mode: Boolean(job.workMode),
+    });
     onAdded(id);
   };
 
@@ -92,16 +103,31 @@ function AddJobAd({
           <X className="size-4" aria-hidden />
         </button>
       </div>
+      <p className="mt-0.5 text-sm text-ink-muted">
+        Launchpad reads the company, the role, where and how you would work, the
+        salary and the closing date when the ad states them.
+      </p>
       <textarea
         id="job-text"
-        rows={6}
+        rows={7}
         required
         minLength={40}
         autoFocus
-        className={`${inputClass} mt-2 py-2.5 leading-6`}
+        className={`${inputClass} mt-3 py-2.5 leading-6`}
         placeholder="Copy the whole ad here…"
         value={text}
         onChange={(e) => setText(e.target.value)}
+      />
+      <label htmlFor="job-url" className="sr-only">
+        Link to the posting
+      </label>
+      <input
+        id="job-url"
+        type="url"
+        className={`${inputClass} mt-2 h-10 text-sm`}
+        placeholder="Link to the posting (optional)"
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
       />
       <button type="submit" className={`${btn.primary} mt-3`} disabled={busy}>
         <Sparkles className="size-4" aria-hidden />
@@ -111,320 +137,204 @@ function AddJobAd({
   );
 }
 
-/** A letter you can edit, with its checks as small counts underneath. */
-function LetterEditor({
-  value,
-  onChange,
-  busy,
+const STEP_ICON: Record<NextStep["kind"], typeof Send> = {
+  apply: Send,
+  letter: FileText,
+  interview: CalendarClock,
+  schedule: CalendarClock,
+  "follow-up": Mail,
+  offer: Trophy,
+};
+
+/** Where a next step leads: the application, on the right tab. */
+const STEP_TAB: Record<NextStep["kind"], JobTab> = {
+  apply: "letter",
+  letter: "letter",
+  interview: "prep",
+  schedule: "details",
+  "follow-up": "emails",
+  offer: "details",
+};
+
+function UpNext({
+  steps,
+  onOpen,
 }: {
-  value: string;
-  onChange: (value: string) => void;
-  busy: boolean;
+  steps: NextStep[];
+  onOpen: (step: NextStep) => void;
 }) {
-  const words = wordCount(value);
-  const cliches = findCliches(value);
-  const placeholders = findPlaceholders(value);
-
+  if (steps.length === 0) return null;
   return (
-    <div>
-      <label htmlFor="letter" className="sr-only">
-        Cover letter
-      </label>
-      <textarea
-        id="letter"
-        rows={14}
-        className={`${inputClass} py-3 leading-7 ${busy ? "opacity-50" : ""}`}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Badge tone={words > WORD_LIMIT ? "danger" : "neutral"}>
-          {words}/{WORD_LIMIT} words
-        </Badge>
-        <Badge tone={placeholders.length ? "warning" : "success"}>
-          {placeholders.length
-            ? `${placeholders.length} [ADD] to fill`
-            : "Nothing to fill"}
-        </Badge>
-        <Badge tone={cliches.length ? "warning" : "success"}>
-          {cliches.length
-            ? `${cliches.length} cliché${cliches.length === 1 ? "" : "s"}`
-            : "No clichés"}
-        </Badge>
-        <span className="ml-auto">
-          <CopyButton text={value} size="small" />
-        </span>
-      </div>
-      {cliches.length > 0 ? (
-        <Disclosure className="mt-2" summary="How to replace the clichés">
-          <ul className="space-y-2 pl-6 text-sm">
-            {cliches.map((cliche) => (
-              <li key={cliche.phrase}>
-                <span className="font-medium">“{cliche.phrase}”</span>
-                <span className="text-ink-muted"> · {cliche.suggestion}</span>
-              </li>
-            ))}
-          </ul>
-        </Disclosure>
-      ) : null}
-    </div>
+    <section aria-labelledby="next-title" data-motion="tile" data-motion-hide>
+      <h2 id="next-title" className="text-lg font-medium tracking-tight">
+        Up next
+      </h2>
+      <ul className="mt-3 divide-y divide-line border-y border-line">
+        {steps.slice(0, 4).map((step) => {
+          const Icon = STEP_ICON[step.kind];
+          return (
+            <li key={`${step.jobId}-${step.kind}`}>
+              <button
+                type="button"
+                onClick={() => onOpen(step)}
+                className="group flex w-full items-center gap-3 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span
+                  aria-hidden
+                  className={`grid size-8 shrink-0 place-items-center rounded-full ${
+                    step.urgency >= 80
+                      ? "bg-accent-soft text-accent-strong"
+                      : "bg-ink/5 text-ink-muted"
+                  }`}
+                >
+                  <Icon className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1 text-sm">{step.text}</span>
+                <ArrowRight
+                  className="size-4 shrink-0 text-ink/30 transition-colors group-hover:text-ink"
+                  aria-hidden
+                />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
-/** The ad text with every recognised keyword highlighted. */
-function Highlighted({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(/(\s+)/).map((part, index) => {
-        const word = part.replace(/[.,;:!?()]+$/, "");
-        const hit = word.length > 1 && extractKeywords(word).length > 0;
-        return hit ? (
-          <mark
-            key={index}
-            className="rounded bg-accent-soft px-0.5 text-accent-strong"
-          >
-            {part}
-          </mark>
-        ) : (
-          <span key={index}>{part}</span>
-        );
-      })}
-    </>
-  );
-}
+/** The pipeline as columns; cards move by dragging or with the arrows. */
+function Board({
+  jobs,
+  match,
+  onOpen,
+}: {
+  jobs: JobAd[];
+  match: (id: string) => number | null;
+  onOpen: (id: string) => void;
+}) {
+  const [over, setOver] = useState<ApplicationStatus | null>(null);
+  const order = STATUSES.map((status) => status.id);
 
-function JobDetail({ job }: { job: JobAd }) {
-  const { profile, plan, jobAds } = useAppState();
-  // Drafting again does not count: the job ad is already tailored.
-  const mayTailor =
-    job.tailored ||
-    can(plan, "tailoring", jobAds.filter((item) => item.tailored).length);
-  const [tab, setTab] = useState<"letter" | "ad">("letter");
-  const [drafting, setDrafting] = useState(false);
-  const keywords = extractKeywords(job.text);
-  const before = matchKeywords(keywords, cvText(profile));
-  const after = matchKeywords(keywords, cvText(profile, { allFacts: true }));
-
-  const tailor = async () => {
-    // Drafting again replaces the letter, edits included.
-    if (job.letter?.trim() && !(await ask.replaceLetter())) return;
-    setDrafting(true);
-    const letter = await draftCoverLetter(job.id);
-    if (letter) {
-      updateJob(job.id, { tailored: true, letter });
-      posthog.capture("cover_letter_drafted", { draft_type: "tailored" });
-    }
-    setDrafting(false);
-    setTab("letter");
+  const drop = (status: ApplicationStatus) => (event: DragEvent) => {
+    event.preventDefault();
+    setOver(null);
+    const id = event.dataTransfer.getData("text/plain");
+    if (id) setJobStatus(id, status);
   };
 
   return (
-    <div className="min-w-0">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-2xl leading-tight font-medium tracking-tight">
-            {job.title}
-          </h2>
-          <p className="mt-0.5 text-ink-muted">
-            {job.company} · added {job.addedOn}
-          </p>
-        </div>
-        <button
-          type="button"
-          className={btn.icon}
-          aria-label={`Delete ${job.title}`}
-          onClick={async () => {
-            if (!(await ask.deleteJob(job.title, job.company))) return;
-            updateAppState((state) => ({
-              ...state,
-              jobAds: state.jobAds.filter((item) => item.id !== job.id),
-            }));
-          }}
-        >
-          <Trash2 className="size-4" aria-hidden />
-        </button>
-      </div>
-
-      {/* The match, as one line: generic → tailored. */}
-      <div className="mt-6">
-        {/* Nohemi has no arrow glyph, so the arrow is an icon. */}
-        <p className="flex flex-wrap items-center gap-x-2">
-          <span className="text-sm text-ink-muted">Keyword match</span>
-          <span className="text-lg font-medium tabular-nums">
-            {before.score}
-          </span>
-          {after.score > before.score ? (
-            <>
-              <ArrowRight className="size-4 text-ink-muted" aria-hidden />
-              <span className="text-lg font-medium tabular-nums">
-                {after.score}
-              </span>
-              <span className="text-sm text-ink-muted">when tailored</span>
-            </>
-          ) : (
-            <span className="text-sm text-ink-muted">· tailoring keeps it</span>
-          )}
-        </p>
-        <div className="relative mt-2 h-2 overflow-hidden rounded-full bg-ink/8">
-          <div
-            className="absolute inset-y-0 left-0 rounded-full bg-accent/35"
-            style={{ width: `${after.score}%` }}
-          />
-          <div
-            className="absolute inset-y-0 left-0 rounded-full bg-accent"
-            style={{ width: `${before.score}%` }}
-          />
-        </div>
-        <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Keywords">
-          {after.matched.map((keyword) => (
-            <li key={keyword}>
-              <Badge tone="success">{keyword}</Badge>
-            </li>
-          ))}
-          {after.missing.map((keyword) => (
-            <li key={keyword}>
-              <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs text-ink-muted ring-1 ring-ink/15 ring-inset">
-                {keyword}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {after.missing.length > 0 ? (
-          <p className="mt-2 text-xs text-ink-muted">
-            Outlined: not on your CV. They are never added for you.
-          </p>
-        ) : null}
-      </div>
-
-      {/* Letter or ad, one at a time. */}
-      <div
-        role="tablist"
-        aria-label="Show"
-        className="mt-8 flex gap-6 border-b border-line"
-      >
-        {(
-          [
-            ["letter", "Cover letter"],
-            ["ad", "Job ad"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            id={`tab-${value}`}
-            aria-selected={tab === value}
-            aria-controls={`panel-${value}`}
-            onClick={() => setTab(value)}
-            className={`-mb-px border-b-2 pb-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
-              tab === value
-                ? "border-ink text-ink"
-                : "border-transparent text-ink-muted hover:text-ink"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      <div
-        role="tabpanel"
-        id={`panel-${tab}`}
-        aria-labelledby={`tab-${tab}`}
-        className="pt-5"
-      >
-        {tab === "ad" ? (
-          <p className="max-w-2xl leading-7 text-pretty">
-            <Highlighted text={job.text} />
-          </p>
-        ) : job.letter ? (
-          <>
-            <LetterEditor
-              value={job.letter}
-              busy={drafting}
-              onChange={(letter) => updateJob(job.id, { letter })}
-            />
-            <button
-              type="button"
-              className={`${btn.ghost} mt-2 -ml-3`}
-              onClick={tailor}
-              disabled={drafting}
+    <div
+      data-motion="tile"
+      data-motion-hide
+      className="-mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0"
+    >
+      <div className="grid min-w-4xl grid-cols-5 gap-3">
+        {STATUSES.map((status) => {
+          const cards = jobs.filter((job) => job.status === status.id);
+          return (
+            <section
+              key={status.id}
+              aria-label={`${status.label}, ${cards.length}`}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setOver(status.id);
+              }}
+              onDragLeave={() => setOver(null)}
+              onDrop={drop(status.id)}
+              className={`min-h-64 rounded-2xl p-2 transition-colors ${
+                over === status.id ? "bg-accent-soft" : "bg-ink/4"
+              }`}
             >
-              <Sparkles className="size-4" aria-hidden />
-              {drafting ? "Drafting…" : "Draft again"}
-            </button>
-          </>
-        ) : !mayTailor ? (
-          <ProNote title="Tailoring is part of Pro">
-            Pro writes a CV and cover letter for this job from your profile,
-            using the ad&apos;s words. Your generic CV and letter stay free.
-          </ProNote>
-        ) : (
-          <div className="rounded-3xl border border-dashed border-ink/20 px-6 py-10 text-center">
-            <p className="font-medium">No letter for this job yet</p>
-            <p className="mt-1 text-sm text-ink-muted">
-              Drafted from your profile, using the ad&apos;s words.
-            </p>
-            <button
-              type="button"
-              className={`${btn.accent} mt-5`}
-              onClick={tailor}
-              disabled={drafting}
-            >
-              <Sparkles className="size-4" aria-hidden />
-              {drafting ? "Tailoring…" : "Tailor CV and letter"}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function GenericDetail() {
-  const { coverLetter } = useAppState();
-  const [drafting, setDrafting] = useState(false);
-
-  const draft = async () => {
-    if (coverLetter.trim() && !(await ask.replaceLetter())) return;
-    setDrafting(true);
-    const text = await draftCoverLetter(null);
-    if (text) {
-      updateAppState((state) => ({ ...state, coverLetter: text }));
-      posthog.capture("cover_letter_drafted", { draft_type: "generic" });
-    }
-    setDrafting(false);
-  };
-
-  return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-2xl leading-tight font-medium tracking-tight">
-            Generic
-          </h2>
-          <p className="mt-0.5 text-ink-muted">
-            Your CV and a letter for any job, without an ad.
-          </p>
-        </div>
-        <button
-          type="button"
-          className={btn.secondary}
-          onClick={draft}
-          disabled={drafting}
-        >
-          <Sparkles className="size-4" aria-hidden />
-          {drafting ? "Drafting…" : "Draft from my profile"}
-        </button>
-      </div>
-      <div className="mt-6">
-        <LetterEditor
-          value={coverLetter}
-          busy={drafting}
-          onChange={(text) =>
-            updateAppState((state) => ({ ...state, coverLetter: text }))
-          }
-        />
+              <h3 className="flex items-center gap-2 px-1.5 py-1 text-sm font-medium">
+                <span
+                  aria-hidden
+                  className={`size-2 rounded-full ${STATUS_DOT[status.id]}`}
+                />
+                {status.label}
+                <span className="font-normal text-ink-muted tabular-nums">
+                  {cards.length}
+                </span>
+              </h3>
+              <ul className="mt-1.5 space-y-2">
+                {cards.map((job) => {
+                  const index = order.indexOf(job.status);
+                  const score = match(job.id);
+                  const date =
+                    job.status === "interview" && job.interviewAt
+                      ? `Interview ${shortDate(job.interviewAt)}`
+                      : job.status === "saved" && job.deadline
+                        ? `Closes ${relativeDay(job.deadline)}`
+                        : job.appliedOn
+                          ? `Applied ${shortDate(job.appliedOn)}`
+                          : null;
+                  return (
+                    <li
+                      key={job.id}
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData("text/plain", job.id);
+                        event.dataTransfer.effectAllowed = "move";
+                      }}
+                      className="group rounded-xl bg-surface p-3 shadow-[0_1px_2px_rgb(26_22_19/0.06)] ring-1 ring-line"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpen(job.id)}
+                        className="block w-full cursor-grab text-left focus-visible:outline-2 focus-visible:outline-accent active:cursor-grabbing"
+                      >
+                        <span className="block text-sm leading-snug font-medium">
+                          {job.title || "Untitled role"}
+                        </span>
+                        <span className="mt-0.5 block truncate text-xs text-ink-muted">
+                          {job.company || "No company"}
+                        </span>
+                      </button>
+                      <div className="mt-2 flex items-center gap-1">
+                        {date ? (
+                          <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
+                            {date}
+                          </span>
+                        ) : (
+                          <span className="flex-1" />
+                        )}
+                        {score !== null ? (
+                          <span className="text-xs tabular-nums">
+                            <span className="font-medium">{score}</span>
+                            <span className="text-ink-muted"> match</span>
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          aria-label={`Move ${job.title} back to ${STATUSES[index - 1]?.label ?? ""}`}
+                          disabled={index === 0}
+                          onClick={() => setJobStatus(job.id, order[index - 1])}
+                          className="grid size-6 place-items-center rounded-full text-ink-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink/5 hover:text-ink disabled:invisible"
+                        >
+                          <ArrowLeft className="size-3.5" aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Move ${job.title} on to ${STATUSES[index + 1]?.label ?? ""}`}
+                          disabled={index === order.length - 1}
+                          onClick={() => setJobStatus(job.id, order[index + 1])}
+                          className="grid size-6 place-items-center rounded-full text-ink-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink/5 hover:text-ink disabled:invisible"
+                        >
+                          <ArrowRight className="size-3.5" aria-hidden />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+                {cards.length === 0 ? (
+                  <li className="rounded-xl border border-dashed border-ink/15 px-3 py-6 text-center text-xs text-ink-muted">
+                    Drag a card here
+                  </li>
+                ) : null}
+              </ul>
+            </section>
+          );
+        })}
       </div>
     </div>
   );
@@ -432,110 +342,318 @@ function GenericDetail() {
 
 export function JobsScreen() {
   const { profile, jobAds } = useAppState();
+  const { options } = useCvPrefs();
   const params = useSearchParams();
+  // Opens on the newest application still in play (the list shows those).
   const [selectedId, setSelectedId] = useState<string>(
-    params.get("ad") ?? jobAds[0]?.id ?? GENERIC,
+    params.get("ad") ??
+      jobAds.find((item) => item.status !== "rejected")?.id ??
+      jobAds[0]?.id ??
+      GENERIC,
   );
   const [adding, setAdding] = useState(false);
+  const [view, setView] = useState<"list" | "board">("list");
+  const [filter, setFilter] = useState<Filter>("active");
+  const [sort, setSort] = useState<Sort>("recent");
+  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<JobTab>("letter");
+  const [email, setEmail] = useState<EmailKind>("follow-up");
+
+  // The job-match part of the ATS check, per ad.
+  const scores = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const job of jobAds) {
+      const report = atsReport(profile, {
+        job: { title: job.title, text: job.text },
+        options,
+      });
+      const match = report.categories.find((part) => part.id === "match");
+      if (match) map.set(job.id, match.score);
+    }
+    return map;
+  }, [profile, jobAds, options]);
+  const match = (id: string) => scores.get(id) ?? null;
+
+  const steps = useMemo(() => nextSteps(jobAds, new Date(demoNow())), [jobAds]);
+  const count = (status: ApplicationStatus) =>
+    jobAds.filter((job) => job.status === status).length;
+  const active = jobAds.filter((job) => job.status !== "rejected");
+
+  const words = query.trim().toLowerCase();
+  const shown = jobAds
+    .filter((job) =>
+      filter === "all"
+        ? true
+        : filter === "active"
+          ? job.status !== "rejected"
+          : job.status === filter,
+    )
+    .filter(
+      (job) =>
+        !words ||
+        `${job.title} ${job.company} ${job.location}`
+          .toLowerCase()
+          .includes(words),
+    )
+    .sort((a, b) => {
+      if (sort === "match") return (match(b.id) ?? -1) - (match(a.id) ?? -1);
+      if (sort === "deadline") {
+        const da = a.deadline ?? "9999";
+        const db = b.deadline ?? "9999";
+        return da.localeCompare(db);
+      }
+      return b.addedOn.localeCompare(a.addedOn);
+    });
 
   const job = jobAds.find((item) => item.id === selectedId);
-  const generic = cvText(profile, { allFacts: true });
-  const rows = [
-    ...jobAds.map((item) => ({
-      id: item.id,
-      title: item.title,
-      meta: item.company,
-      score: matchKeywords(extractKeywords(item.text), generic).score,
-      done: !!item.letter,
+  const detail = useRef<HTMLDivElement>(null);
+  const open = (id: string, nextTab?: JobTab) => {
+    setSelectedId(id);
+    if (nextTab) setTab(nextTab);
+    setView("list");
+    // On phones the detail sits under the list: bring it into view.
+    requestAnimationFrame(() => {
+      if (window.innerWidth < 1024) {
+        detail.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  };
+
+  const filters: { value: Filter; label: string }[] = [
+    { value: "active", label: `Active ${active.length}` },
+    ...STATUSES.map((status) => ({
+      value: status.id as Filter,
+      label: `${status.label} ${count(status.id)}`,
     })),
-    {
-      id: GENERIC,
-      title: "Generic",
-      meta: "For any job",
-      score: null,
-      done: false,
-    },
   ];
-  const selected = job ? job.id : GENERIC;
 
   return (
     <ScreenMotion id="jobs" className="space-y-8">
       <PageHeader
         title="Applications"
-        stat={jobAds.length}
-        statLabel={`job ad${jobAds.length === 1 ? "" : "s"} · ${jobAds.filter((item) => item.letter).length} with a letter`}
+        stat={active.length}
+        statLabel={`active · ${count("applied")} applied · ${count("interview")} interview${count("interview") === 1 ? "" : "s"} · ${count("offer")} offer${count("offer") === 1 ? "" : "s"}`}
         actions={
-          adding ? null : (
-            <button
-              type="button"
-              className={btn.primary}
-              onClick={() => setAdding(true)}
-            >
-              <Plus className="size-4" aria-hidden />
-              Add job ad
-            </button>
-          )
+          <>
+            {jobAds.length > 0 ? (
+              <Segmented
+                label="View"
+                value={view}
+                options={[
+                  { value: "list", label: "List" },
+                  { value: "board", label: "Board" },
+                ]}
+                onChange={setView}
+              />
+            ) : null}
+            {adding ? null : (
+              <button
+                type="button"
+                className={btn.primary}
+                onClick={() => setAdding(true)}
+              >
+                <Plus className="size-4" aria-hidden />
+                Add job ad
+              </button>
+            )}
+          </>
         }
       />
 
       {adding ? (
         <AddJobAd
           onAdded={(id) => {
-            setSelectedId(id);
+            open(id, "letter");
             setAdding(false);
+            setFilter("active");
           }}
           onCancel={() => setAdding(false)}
         />
       ) : null}
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10">
-        <nav aria-label="Applications" data-motion="tile" data-motion-hide>
-          {/* Stacked on every size: a sideways scroller hides entries and
-              widens the page on phones. */}
-          <ul className="space-y-1">
-            {rows.map((row) => {
-              const active = row.id === selected;
-              return (
-                <li key={row.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(row.id)}
-                    aria-current={active ? "true" : undefined}
-                    className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
-                      active
-                        ? "bg-surface shadow-[0_1px_2px_rgb(26_22_19/0.06),0_0_0_1px_var(--color-line)]"
-                        : "hover:bg-ink/[0.04]"
-                    } ${row.id === GENERIC ? "mt-3" : ""}`}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">
-                        {row.title}
-                      </span>
-                      <span className="block truncate text-xs text-ink-muted">
-                        {row.meta}
-                        {row.done ? " · letter ready" : ""}
-                      </span>
-                    </span>
-                    {row.score !== null ? (
-                      <span
-                        className="text-sm font-medium tabular-nums"
-                        title="Keyword match when tailored"
-                      >
-                        {row.score}
-                        <span className="sr-only">% keyword match</span>
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
+      <UpNext
+        steps={steps}
+        onOpen={(step) => {
+          open(step.jobId, STEP_TAB[step.kind]);
+          if (step.kind === "follow-up") setEmail("follow-up");
+        }}
+      />
 
-        <div data-motion="tile" data-motion-hide>
-          {job ? <JobDetail key={job.id} job={job} /> : <GenericDetail />}
+      {view === "board" ? (
+        <Board jobs={jobAds} match={match} onOpen={(id) => open(id)} />
+      ) : (
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-10">
+          <nav aria-label="Applications" data-motion="tile" data-motion-hide>
+            {jobAds.length > 0 ? (
+              <div className="space-y-2.5">
+                <label className="relative block">
+                  <span className="sr-only">Find an application</span>
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted"
+                    aria-hidden
+                  />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Find a role or company"
+                    className={`${inputClass} h-10 pl-9 text-sm`}
+                  />
+                </label>
+                <div className="flex gap-2">
+                  <label className="min-w-0 flex-1">
+                    <span className="sr-only">Show</span>
+                    <select
+                      value={filter}
+                      onChange={(event) =>
+                        setFilter(event.target.value as Filter)
+                      }
+                      className={`${inputClass} h-9 text-sm`}
+                    >
+                      {filters.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                      <option value="all">All {jobAds.length}</option>
+                    </select>
+                  </label>
+                  <label className="min-w-0 flex-1">
+                    <span className="sr-only">Sort by</span>
+                    <select
+                      value={sort}
+                      onChange={(event) => setSort(event.target.value as Sort)}
+                      className={`${inputClass} h-9 text-sm`}
+                    >
+                      <option value="recent">Newest first</option>
+                      <option value="deadline">Closing soonest</option>
+                      <option value="match">Best match</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            ) : null}
+
+            <ul className="mt-3 space-y-1">
+              {shown.map((item) => {
+                const current = item.id === selectedId;
+                const left =
+                  item.status === "saved" && item.deadline
+                    ? relativeDay(item.deadline)
+                    : null;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => open(item.id)}
+                      aria-current={current ? "true" : undefined}
+                      className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                        current
+                          ? "bg-surface shadow-[0_1px_2px_rgb(26_22_19/0.06),0_0_0_1px_var(--color-line)]"
+                          : "hover:bg-ink/4"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">
+                          {item.title || "Untitled role"}
+                        </span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
+                          <span
+                            aria-hidden
+                            className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[item.status]}`}
+                          />
+                          <span className="truncate">
+                            {[item.company, left ? `closes ${left}` : ""]
+                              .filter(Boolean)
+                              .join(" · ") || "No company"}
+                          </span>
+                        </span>
+                      </span>
+                      <MatchMeter score={match(item.id)} />
+                    </button>
+                  </li>
+                );
+              })}
+              {jobAds.length > 0 && shown.length === 0 ? (
+                <li className="px-3.5 py-6 text-center text-sm text-ink-muted">
+                  Nothing here.
+                </li>
+              ) : null}
+              <li className="pt-3">
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(GENERIC)}
+                  aria-current={selectedId === GENERIC ? "true" : undefined}
+                  className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                    !job
+                      ? "bg-surface shadow-[0_1px_2px_rgb(26_22_19/0.06),0_0_0_1px_var(--color-line)]"
+                      : "hover:bg-ink/4"
+                  }`}
+                >
+                  <MessageSquare
+                    className="size-4 shrink-0 text-ink-muted"
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">
+                      Generic letter
+                    </span>
+                    <span className="block truncate text-xs text-ink-muted">
+                      For applications without an ad
+                    </span>
+                  </span>
+                </button>
+              </li>
+            </ul>
+          </nav>
+
+          <div
+            ref={detail}
+            data-motion="tile"
+            data-motion-hide
+            className="scroll-mt-20"
+          >
+            {job ? (
+              <>
+                <div className="mb-3 lg:hidden">
+                  <StatusBadge status={job.status} />
+                </div>
+                <JobDetail
+                  key={job.id}
+                  job={job}
+                  tab={tab}
+                  onTab={setTab}
+                  email={email}
+                  onEmail={setEmail}
+                />
+              </>
+            ) : jobAds.length === 0 && !adding ? (
+              <section className="rounded-3xl border border-dashed border-ink/20 px-6 py-12 text-center">
+                <span className="mx-auto grid size-12 place-items-center rounded-full bg-ink text-paper">
+                  <Send className="size-5" aria-hidden />
+                </span>
+                <h2 className="mt-5 text-xl font-medium tracking-tight">
+                  Track every application in one place
+                </h2>
+                <p className="mx-auto mt-1.5 max-w-md text-ink-muted">
+                  Paste a job ad: Launchpad compares it with your CV, drafts the
+                  letter, keeps the dates, and tells you when to follow up.
+                </p>
+                <button
+                  type="button"
+                  className={`${btn.accent} mt-6 h-11 px-5`}
+                  onClick={() => setAdding(true)}
+                >
+                  <Plus className="size-4" aria-hidden />
+                  Add your first job ad
+                </button>
+              </section>
+            ) : (
+              <GenericDetail />
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </ScreenMotion>
   );
 }

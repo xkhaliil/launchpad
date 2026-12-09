@@ -2,9 +2,12 @@
   "name": "launchpad",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/check-env.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
@@ -12,7 +15,7 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "test": "vitest run",
-    "postinstall": "prisma generate",
+    "postinstall": "prisma generate && node scripts/copy-mediapipe.mjs",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
@@ -22,6 +25,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.6.0",
     "@gsap/react": "^2.1.2",
+    "@mediapipe/tasks-vision": "1.2.3",
     "@opentelemetry/api-logs": "^0.223.0",
     "@opentelemetry/exporter-logs-otlp-http": "^0.301.2",
     "@opentelemetry/resources": "^3.1.1",
@@ -32,6 +36,7 @@
     "@react-email/render": "2.2.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.1",
+    "docx": "9.16.0",
     "gsap": "^3.15.1",
     "lucide-react": "^1.73.0",
     "next": "16.4.6",
