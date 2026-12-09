@@ -1,31 +1,87 @@
 "use client";
 
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CircleCheck,
+  Plus,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import posthog from "posthog-js";
-import { useEffect, useState } from "react";
-import type { ExperienceLevel } from "@/lib/core/types";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  DEGREES,
+  FIELDS_OF_STUDY,
+  KNOWN_SKILLS,
+  matchStart,
+  POPULAR_ROLES,
+  ROLES,
+  roleByTitle,
+  skillCategory,
+} from "@/lib/core/roles";
+import type {
+  Education,
+  ExperienceLevel,
+  Profile,
+  Skill,
+} from "@/lib/core/types";
+import { toLogin } from "@/lib/state/navigate";
 import {
   flushSaves,
+  newId,
   updateAppState,
   useAppState,
   useSyncStatus,
 } from "@/lib/state/store";
 import { APP_NAME } from "@/lib/site";
-import { toLogin } from "@/lib/state/navigate";
-import { btn, Field, inputClass } from "../ui";
+import { Combobox } from "../combobox";
+import {
+  HeadlineField,
+  ListField,
+  LocationField,
+  RoleField,
+} from "../profile-fields";
+import { btn, Field } from "../ui";
+import { ConnectGithub } from "./github-connect";
 
-const roles = [
-  "Backend developer",
-  "Frontend developer",
-  "Full-stack developer",
-  "Data engineer",
-  "Mobile developer",
+/*
+ * The first visit after signing up: what the student aims for, who they
+ * are, their degree, GitHub (optional) and their skills. Each step is
+ * saved when it is left, so a reload loses nothing; the last one opens
+ * the dashboard. Everything here can be changed later in Profile.
+ */
+
+const STEPS = ["Your goal", "About you", "Education", "GitHub", "Skills"];
+
+const LEVELS: { id: ExperienceLevel; label: string; detail: string }[] = [
+  { id: "student", label: "Final-year student", detail: "Graduating soon" },
+  { id: "graduate", label: "Graduate", detail: "Degree done, first job next" },
+  { id: "junior", label: "Junior", detail: "Up to 2 years of work" },
 ];
-const steps = ["Your goal", "About you"];
 
-/** The first visit after signing up: two short steps, then the dashboard. */
+/** For roles outside the list. */
+const COMMON_SKILLS = [
+  "Git",
+  "SQL",
+  "Python",
+  "JavaScript",
+  "TypeScript",
+  "Java",
+  "Linux",
+  "Docker",
+  "REST API",
+  "Agile",
+];
+
 export function OnboardingScreen() {
   const status = useSyncStatus();
 
@@ -46,41 +102,128 @@ export function OnboardingScreen() {
   );
 }
 
+function saveProfile(patch: Partial<Profile>) {
+  updateAppState((state) => ({
+    ...state,
+    profile: { ...state.profile, ...patch },
+  }));
+}
+
 function OnboardingSteps() {
   const router = useRouter();
-  const { profile, account } = useAppState();
+  const { profile, account, github } = useAppState();
   const [step, setStep] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+
   const [role, setRole] = useState(profile.targetRole);
   const [level, setLevel] = useState<ExperienceLevel>(profile.experienceLevel);
-  const [location, setLocation] = useState(profile.location);
   const [fullName, setFullName] = useState(profile.fullName);
+  const [location, setLocation] = useState(profile.location);
   const [headline, setHeadline] = useState(profile.headline);
-  const [github, setGithub] = useState(profile.links.github ?? "");
+  const [phone, setPhone] = useState(profile.phone);
   const [linkedin, setLinkedin] = useState(profile.links.linkedin ?? "");
-  const [saving, setSaving] = useState(false);
+  const [githubLink, setGithubLink] = useState(profile.links.github ?? "");
+  const [education, setEducation] = useState<Education>(
+    () =>
+      profile.educations[0] ?? {
+        id: newId(),
+        school: "",
+        degree: "",
+        field: "",
+        start: "",
+        end: null,
+      },
+  );
+  const [skills, setSkills] = useState<Skill[]>(profile.skills);
+  const [finishing, setFinishing] = useState(false);
 
-  const finish = async () => {
-    setSaving(true);
-    updateAppState((state) => ({
-      ...state,
-      onboarded: true,
-      profile: {
-        ...state.profile,
+  // A new step: start at its top, with its heading read out.
+  useEffect(() => {
+    if (!moved.current) return;
+    window.scrollTo({ top: 0 });
+    heading.current?.focus();
+  }, [step]);
+
+  const go = (to: number) => {
+    moved.current = true;
+    setStep(to);
+  };
+
+  const connection = github.connection;
+  const hasEducation = Boolean(
+    education.school.trim() ||
+    education.degree.trim() ||
+    education.field.trim(),
+  );
+
+  /** What each step keeps when it is left, forwards or back. */
+  const save = () => {
+    if (step === 0) {
+      saveProfile({ targetRole: role.trim(), experienceLevel: level });
+    } else if (step === 1) {
+      saveProfile({
         fullName: fullName.trim(),
-        headline: headline.trim() || role.trim(),
-        targetRole: role.trim(),
-        experienceLevel: level,
         location: location.trim(),
-        email: state.profile.email || account.email,
+        headline: headline.trim() || role.trim(),
+        phone: phone.trim(),
+        email: profile.email || account.email,
         links: {
-          ...state.profile.links,
-          ...(github.trim() ? { github: github.trim() } : {}),
+          ...profile.links,
           ...(linkedin.trim() ? { linkedin: linkedin.trim() } : {}),
         },
-      },
-    }));
+      });
+    } else if (step === 2 && hasEducation) {
+      const entry = {
+        ...education,
+        school: education.school.trim(),
+        degree: education.degree.trim(),
+        field: education.field.trim(),
+        end: education.end || null,
+      };
+      saveProfile({
+        educations: [
+          entry,
+          ...profile.educations.filter((item) => item.id !== entry.id),
+        ],
+      });
+    } else if (step === 3) {
+      const link =
+        githubLink.trim() ||
+        (connection ? `github.com/${connection.login}` : "");
+      saveProfile({
+        links: { ...profile.links, ...(link ? { github: link } : {}) },
+        // GitHub knows where they are when the profile does not yet.
+        ...(!profile.location && connection?.location
+          ? { location: connection.location }
+          : {}),
+      });
+    } else if (step === 4) {
+      saveProfile({ skills });
+    }
+  };
+
+  const next = () => {
+    save();
+    go(step + 1);
+  };
+  const back = () => {
+    save();
+    go(step - 1);
+  };
+
+  const finish = async () => {
+    setFinishing(true);
+    save();
+    updateAppState((state) => ({ ...state, onboarded: true }));
     await flushSaves();
-    posthog.capture("onboarding_completed");
+    posthog.capture("onboarding_completed", {
+      role: role.trim(),
+      level,
+      skills: skills.length,
+      education: hasEducation,
+      github: connection !== null,
+    });
     router.push("/dashboard");
   };
 
@@ -94,7 +237,7 @@ function OnboardingSteps() {
           {APP_NAME}
         </Link>
         <span className="text-sm text-ink-muted">
-          Step {step + 1} of {steps.length}
+          Step {step + 1} of {STEPS.length}
         </span>
       </header>
 
@@ -102,14 +245,14 @@ function OnboardingSteps() {
         id="main"
         className="mx-auto w-full max-w-3xl flex-1 px-5 pt-6 pb-16"
       >
-        <ol className="mb-8 grid grid-cols-2 gap-2" aria-label="Progress">
-          {steps.map((label, index) => (
-            <li key={label}>
+        <ol className="mb-8 grid grid-cols-5 gap-2" aria-label="Progress">
+          {STEPS.map((label, index) => (
+            <li key={label} aria-current={index === step ? "step" : undefined}>
               <span
-                className={`block h-1 rounded-full ${index <= step ? "bg-accent" : "bg-ink/10"}`}
+                className={`block h-1 rounded-full transition-colors ${index <= step ? "bg-accent" : "bg-ink/10"}`}
               />
               <span
-                className={`mt-2 block text-xs ${index === step ? "font-medium" : "text-ink-muted"}`}
+                className={`mt-2 block truncate text-xs ${index === step ? "font-medium" : "text-ink-muted"}`}
               >
                 {label}
               </span>
@@ -119,98 +262,107 @@ function OnboardingSteps() {
 
         <div className="rounded-4xl border border-line bg-surface p-6 shadow-float sm:p-10">
           {step === 0 ? (
-            <>
-              <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">
-                What are you aiming for?
-              </h1>
-              <p className="mt-2 text-ink-muted">
-                This shapes your CV, your letters and how we score them.
-              </p>
-              <div className="mt-8 space-y-6">
-                <div>
-                  <Field
-                    label="Target role"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value)}
-                  />
-                  <ul className="mt-3 flex flex-wrap gap-2">
-                    {roles.map((item) => (
-                      <li key={item}>
-                        <button
-                          type="button"
-                          aria-pressed={role === item}
-                          onClick={() => setRole(item)}
-                          className={`min-h-10 rounded-full px-4 text-sm transition-colors ${role === item ? "bg-ink text-paper" : "ring-1 ring-line hover:ring-ink/30"}`}
-                        >
-                          {item}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="text-sm font-medium">Level</span>
-                    <select
-                      className={`${inputClass} mt-1.5 h-11`}
-                      value={level}
-                      onChange={(e) =>
-                        setLevel(e.target.value as ExperienceLevel)
-                      }
-                    >
-                      <option value="student">Final-year student</option>
-                      <option value="graduate">Graduate</option>
-                      <option value="junior">Junior (0–2 years)</option>
-                    </select>
-                  </label>
-                  <Field
-                    label="Location"
-                    placeholder="City, Country"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                  />
-                </div>
+            <Step
+              heading={heading}
+              title="What are you aiming for?"
+              intro="This shapes your CV, your letters and how we score them."
+            >
+              <RoleField value={role} onChange={setRole} />
+              <div className="mt-3">
+                <p className="text-xs text-ink-muted">
+                  Popular, or type to search {ROLES.length} roles:
+                </p>
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {POPULAR_ROLES.map((item) => (
+                    <li key={item}>
+                      <Chip
+                        selected={role === item}
+                        onClick={() => setRole(item)}
+                      >
+                        {item}
+                      </Chip>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <div className="mt-10 flex justify-end">
+              <fieldset className="mt-8">
+                <legend className="text-sm font-medium">
+                  Where you are now
+                </legend>
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {LEVELS.map((item) => (
+                    <label
+                      key={item.id}
+                      className={`flex cursor-pointer flex-col rounded-2xl px-4 py-3 ring-1 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${
+                        level === item.id
+                          ? "bg-ink/4 ring-ink"
+                          : "ring-line hover:ring-ink/30"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="level"
+                        value={item.id}
+                        checked={level === item.id}
+                        onChange={() => setLevel(item.id)}
+                        className="sr-only"
+                      />
+                      <span className="text-[15px] font-medium">
+                        {item.label}
+                      </span>
+                      <span className="text-sm text-ink-muted">
+                        {item.detail}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <Footer>
+                <span />
                 <button
                   type="button"
                   className={btn.primary}
-                  onClick={() => setStep(1)}
+                  onClick={next}
                   disabled={!role.trim()}
                 >
                   Continue <ArrowRight className="size-4" aria-hidden />
                 </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">
-                About you
-              </h1>
-              <p className="mt-2 text-ink-muted">
-                The basics of your profile. You add experience, projects and
-                skills next, in Profile.
-              </p>
-              <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              </Footer>
+            </Step>
+          ) : step === 1 ? (
+            <Step
+              heading={heading}
+              title="About you"
+              intro="The basics employers see first, on your CV, LinkedIn and website."
+            >
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field
                   label="Full name"
                   autoComplete="name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                 />
-                <Field
-                  label="Headline"
-                  hint="Optional"
-                  placeholder={role || "Backend developer"}
+                <LocationField
+                  value={location}
+                  onChange={setLocation}
+                  hint="Where you live or want to work"
+                />
+                <HeadlineField
+                  className="sm:col-span-2"
                   value={headline}
-                  onChange={(e) => setHeadline(e.target.value)}
+                  onChange={setHeadline}
+                  role={role}
+                  level={level}
+                  location={location}
+                  skills={skills.map((skill) => skill.name)}
                 />
                 <Field
-                  label="GitHub"
+                  label="Phone"
                   hint="Optional"
-                  placeholder="github.com/you"
-                  value={github}
-                  onChange={(e) => setGithub(e.target.value)}
+                  type="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
                 />
                 <Field
                   label="LinkedIn"
@@ -220,28 +372,413 @@ function OnboardingSteps() {
                   onChange={(e) => setLinkedin(e.target.value)}
                 />
               </div>
-              <div className="mt-10 flex flex-wrap justify-between gap-2">
+              <Footer>
+                <BackButton onClick={back} />
                 <button
                   type="button"
-                  className={btn.ghost}
-                  onClick={() => setStep(0)}
+                  className={btn.primary}
+                  onClick={next}
+                  disabled={!fullName.trim()}
                 >
-                  <ArrowLeft className="size-4" aria-hidden /> Back
+                  Continue <ArrowRight className="size-4" aria-hidden />
                 </button>
+              </Footer>
+            </Step>
+          ) : step === 2 ? (
+            <Step
+              heading={heading}
+              title="Your education"
+              intro="Most graduate roles ask for it. Add your main degree here; more can go in Profile later."
+            >
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field
+                  className="sm:col-span-2"
+                  label="School or university"
+                  value={education.school}
+                  onChange={(e) =>
+                    setEducation({ ...education, school: e.target.value })
+                  }
+                />
+                <ListField
+                  label="Degree"
+                  list={DEGREES}
+                  placeholder="Bachelor of Science (BSc)"
+                  value={education.degree}
+                  onChange={(degree) => setEducation({ ...education, degree })}
+                />
+                <ListField
+                  label="Field of study"
+                  list={FIELDS_OF_STUDY}
+                  placeholder="Computer Science"
+                  value={education.field}
+                  onChange={(field) => setEducation({ ...education, field })}
+                />
+                <Field
+                  label="Start"
+                  type="month"
+                  value={education.start}
+                  onChange={(e) =>
+                    setEducation({ ...education, start: e.target.value })
+                  }
+                />
+                <Field
+                  label="End"
+                  type="month"
+                  hint="Expected is fine"
+                  value={education.end ?? ""}
+                  onChange={(e) =>
+                    setEducation({ ...education, end: e.target.value || null })
+                  }
+                />
+              </div>
+              <Footer>
+                <BackButton onClick={back} />
+                <button
+                  type="button"
+                  className={hasEducation ? btn.primary : btn.secondary}
+                  onClick={next}
+                >
+                  {hasEducation ? "Continue" : "Skip for now"}
+                  <ArrowRight className="size-4" aria-hidden />
+                </button>
+              </Footer>
+            </Step>
+          ) : step === 3 ? (
+            <Step
+              heading={heading}
+              title="Connect GitHub"
+              badge="Optional"
+              intro="Launchpad checks your repositories and suggests fixes that make them look professional. Nothing changes on GitHub without your approval."
+            >
+              {connection ? (
+                <div className="flex gap-3 rounded-2xl bg-success-soft p-4 text-success">
+                  <CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden />
+                  <div>
+                    <p className="font-medium">
+                      Connected as @{connection.login}
+                    </p>
+                    <p className="mt-0.5 text-sm text-ink/70">
+                      Your repositories are being checked. The results wait for
+                      you in GitHub, and their languages are suggested in the
+                      next step.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <ConnectGithub embedded />
+                  <div className="mt-8 border-t border-line pt-6">
+                    <Field
+                      label="Or only add your profile link"
+                      hint="Optional"
+                      placeholder="github.com/you"
+                      value={githubLink}
+                      onChange={(e) => setGithubLink(e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
+              <Footer>
+                <BackButton onClick={back} />
+                <button
+                  type="button"
+                  className={
+                    connection || githubLink.trim()
+                      ? btn.primary
+                      : btn.secondary
+                  }
+                  onClick={next}
+                >
+                  {connection || githubLink.trim()
+                    ? "Continue"
+                    : "Skip for now"}
+                  <ArrowRight className="size-4" aria-hidden />
+                </button>
+              </Footer>
+            </Step>
+          ) : (
+            <Step
+              heading={heading}
+              title="Your skills"
+              intro="Pick the ones you could talk about in an interview. They go on your CV and are matched against job ads."
+            >
+              <SkillPicker
+                role={role}
+                skills={skills}
+                onChange={setSkills}
+                fromGithub={githubLanguages(github.repos)}
+                checking={connection !== null && github.repos.length === 0}
+              />
+              <Footer>
+                <BackButton onClick={back} />
                 <button
                   type="button"
                   className={btn.accent}
                   onClick={finish}
-                  disabled={!fullName.trim() || saving}
+                  disabled={finishing}
                 >
-                  {saving ? "Saving…" : "Go to my dashboard"}{" "}
+                  {finishing ? "Saving…" : "Go to my dashboard"}
                   <ArrowRight className="size-4" aria-hidden />
                 </button>
-              </div>
-            </>
+              </Footer>
+            </Step>
           )}
         </div>
+        <p className="mt-4 text-center text-sm text-ink-muted">
+          Everything here can be changed later in Profile.
+        </p>
       </main>
     </>
+  );
+}
+
+function Step({
+  heading,
+  title,
+  badge,
+  intro,
+  children,
+}: {
+  heading: RefObject<HTMLHeadingElement | null>;
+  title: string;
+  badge?: string;
+  intro: string;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        className="flex flex-wrap items-center gap-3 text-3xl font-medium tracking-tight outline-none sm:text-4xl"
+      >
+        {title}
+        {badge ? (
+          <span className="rounded-full bg-ink/6 px-2.5 py-1 text-xs font-medium tracking-normal text-ink-muted">
+            {badge}
+          </span>
+        ) : null}
+      </h1>
+      <p className="mt-2 max-w-xl text-ink-muted">{intro}</p>
+      <div className="mt-8">{children}</div>
+    </>
+  );
+}
+
+function Footer({ children }: { children: ReactNode }) {
+  return (
+    <div className="mt-10 flex flex-wrap items-center justify-between gap-2">
+      {children}
+    </div>
+  );
+}
+
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className={btn.ghost} onClick={onClick}>
+      <ArrowLeft className="size-4" aria-hidden /> Back
+    </button>
+  );
+}
+
+function Chip({
+  selected,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+        selected ? "bg-ink text-paper" : "ring-1 ring-line hover:ring-ink/30"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** The languages of the student's own repositories, most used first. */
+function githubLanguages(
+  repos: { language: string | null; isFork: boolean }[],
+): string[] {
+  const count = new Map<string, number>();
+  for (const repo of repos) {
+    if (repo.isFork || !repo.language) continue;
+    count.set(repo.language, (count.get(repo.language) ?? 0) + 1);
+  }
+  return [...count.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([language]) => language);
+}
+
+function SkillPicker({
+  role,
+  skills,
+  onChange,
+  fromGithub,
+  checking,
+}: {
+  role: string;
+  skills: Skill[];
+  onChange: (skills: Skill[]) => void;
+  fromGithub: string[];
+  checking: boolean;
+}) {
+  const [typed, setTyped] = useState("");
+  const has = (name: string) =>
+    skills.some((skill) => skill.name.toLowerCase() === name.toLowerCase());
+  const add = (name: string) => {
+    const clean = name.trim();
+    if (!clean || has(clean)) return;
+    onChange([...skills, { name: clean, category: skillCategory(clean) }]);
+  };
+  const remove = (name: string) =>
+    onChange(skills.filter((skill) => skill.name !== name));
+  const toggle = (name: string) => (has(name) ? remove(name) : add(name));
+
+  const info = roleByTitle(role);
+  const suggested = info?.skills ?? COMMON_SKILLS;
+  const github = fromGithub.filter(
+    (name) =>
+      !suggested.some((item) => item.toLowerCase() === name.toLowerCase()),
+  );
+
+  return (
+    <div className="space-y-7">
+      <section aria-labelledby="skills-mine">
+        <h2 id="skills-mine" className="text-sm font-medium">
+          Added{" "}
+          <span className="font-normal text-ink-muted">
+            · {skills.length} {skills.length === 1 ? "skill" : "skills"}
+            {skills.length < 6 ? ", aim for 6 to 12" : ""}
+          </span>
+        </h2>
+        {skills.length === 0 ? (
+          <p className="mt-2 text-sm text-ink-muted">
+            None yet. Tap the suggestions below, or add your own.
+          </p>
+        ) : (
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {skills.map((skill) => (
+              <li key={skill.name}>
+                <span className="inline-flex min-h-9 items-center gap-1 rounded-full bg-ink py-1 pr-1 pl-3.5 text-sm text-paper">
+                  {skill.name}
+                  <button
+                    type="button"
+                    onClick={() => remove(skill.name)}
+                    aria-label={`Remove ${skill.name}`}
+                    className="grid size-7 place-items-center rounded-full hover:bg-paper/15 focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <SkillGroup
+        title={
+          info
+            ? `Often asked for ${info.title.toLowerCase()} roles`
+            : "Common skills"
+        }
+        names={suggested}
+        has={has}
+        toggle={toggle}
+      />
+
+      {github.length > 0 ? (
+        <SkillGroup
+          title="From your GitHub repositories"
+          names={github}
+          has={has}
+          toggle={toggle}
+        />
+      ) : checking ? (
+        <p className="text-sm text-ink-muted">
+          Checking your GitHub repositories: their languages show here when it
+          is done.
+        </p>
+      ) : null}
+
+      <form
+        onSubmit={(event) => {
+          // Enter with no suggestion highlighted adds what was typed.
+          event.preventDefault();
+          add(typed);
+          setTyped("");
+        }}
+        className="flex items-end gap-2"
+      >
+        <Combobox
+          className="flex-1"
+          label="Add your own"
+          autoHighlight
+          placeholder="Start typing, e.g. Spring Boot"
+          value={typed}
+          onChange={setTyped}
+          onPick={(name) => {
+            add(name);
+            setTyped("");
+          }}
+          options={
+            typed.trim()
+              ? matchStart(
+                  KNOWN_SKILLS.filter((name) => !has(name)),
+                  typed,
+                ).map((name) => ({ value: name }))
+              : []
+          }
+        />
+        <button
+          type="submit"
+          className={`${btn.secondary} h-11`}
+          disabled={!typed.trim()}
+        >
+          <Plus className="size-4" aria-hidden /> Add
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function SkillGroup({
+  title,
+  names,
+  has,
+  toggle,
+}: {
+  title: string;
+  names: string[];
+  has: (name: string) => boolean;
+  toggle: (name: string) => void;
+}) {
+  return (
+    <section>
+      <h2 className="text-sm font-medium">{title}</h2>
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {names.map((name) => (
+          <li key={name}>
+            <Chip selected={has(name)} onClick={() => toggle(name)}>
+              {has(name) ? (
+                <Check className="size-3.5" aria-hidden />
+              ) : (
+                <Plus className="size-3.5" aria-hidden />
+              )}
+              {name}
+            </Chip>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

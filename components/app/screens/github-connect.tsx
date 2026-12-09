@@ -17,7 +17,11 @@ const NEW_TOKEN_URL =
 /** Classic tokens start ghp_, fine-grained ones github_pat_. */
 const TOKEN_SHAPE = /^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/;
 
-export function ConnectGithub() {
+/**
+ * `embedded`: only the steps and the token field, inside another screen's
+ * own heading (onboarding).
+ */
+export function ConnectGithub({ embedded = false }: { embedded?: boolean }) {
   const id = useId();
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,27 +50,8 @@ export function ConnectGithub() {
     </>,
   ];
 
-  return (
-    <section
-      aria-labelledby={`${id}-title`}
-      data-motion="tile"
-      data-motion-hide
-      className="rounded-3xl border border-dashed border-ink/20 px-6 py-10 sm:px-10"
-    >
-      <span className="grid size-12 place-items-center rounded-full bg-ink text-paper">
-        <GitBranch className="size-5" aria-hidden />
-      </span>
-      <h2
-        id={`${id}-title`}
-        className="mt-5 text-xl font-medium tracking-tight"
-      >
-        Connect your GitHub account
-      </h2>
-      <p className="mt-1.5 max-w-xl text-ink-muted">
-        Takes about a minute. Launchpad uses a token GitHub gives you to read
-        your repositories and, only after you approve a change, to write it.
-      </p>
-
+  const body = (
+    <>
       <ol className="mt-6 max-w-xl space-y-3 text-sm">
         {steps.map((step, index) => (
           <li key={index} className="flex gap-3">
@@ -133,6 +118,33 @@ export function ConnectGithub() {
         deleted when you disconnect. A fine-grained token works too (Metadata
         read, Contents and Administration write), but cannot change your bio.
       </p>
+    </>
+  );
+
+  if (embedded) return <div>{body}</div>;
+
+  return (
+    <section
+      aria-labelledby={`${id}-title`}
+      data-motion="tile"
+      data-motion-hide
+      className="rounded-3xl border border-dashed border-ink/20 px-6 py-10 sm:px-10"
+    >
+      <span className="grid size-12 place-items-center rounded-full bg-ink text-paper">
+        <GitBranch className="size-5" aria-hidden />
+      </span>
+      <h2
+        id={`${id}-title`}
+        className="mt-5 text-xl font-medium tracking-tight"
+      >
+        Connect your GitHub account
+      </h2>
+      <p className="mt-1.5 max-w-xl text-ink-muted">
+        Takes about a minute. Launchpad uses a token GitHub gives you to read
+        your repositories and, only after you approve a change, to write it.
+      </p>
+
+      {body}
     </section>
   );
 }

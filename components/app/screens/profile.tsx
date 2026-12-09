@@ -2,6 +2,7 @@
 
 import { ChevronDown, Plus, Trash2, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { DEGREES, FIELDS_OF_STUDY } from "@/lib/core/roles";
 import type {
   Education,
   Experience,
@@ -14,6 +15,12 @@ import { profileCompleteness } from "@/lib/state/selectors";
 import { ask } from "@/lib/state/questions";
 import { newId, updateProfile, useAppState } from "@/lib/state/store";
 import { ScreenMotion } from "../motion";
+import {
+  HeadlineField,
+  ListField,
+  LocationField,
+  RoleField,
+} from "../profile-fields";
 import {
   btn,
   Field,
@@ -152,10 +159,9 @@ function ExperienceFields({ item }: { item: Experience }) {
         value={item.company}
         onChange={(e) => change({ company: e.target.value })}
       />
-      <Field
-        label="Location"
+      <LocationField
         value={item.location}
-        onChange={(e) => change({ location: e.target.value })}
+        onChange={(location) => change({ location })}
       />
       <div className="grid grid-cols-2 gap-3">
         <Field
@@ -246,10 +252,11 @@ function EducationFields({ item }: { item: Education }) {
         onChange={(e) => change({ school: e.target.value })}
       />
       <div className="grid grid-cols-2 gap-3">
-        <Field
+        <ListField
           label="Degree"
+          list={DEGREES}
           value={item.degree}
-          onChange={(e) => change({ degree: e.target.value })}
+          onChange={(degree) => change({ degree })}
         />
         <Field
           label="Grade"
@@ -257,10 +264,11 @@ function EducationFields({ item }: { item: Education }) {
           onChange={(e) => change({ grade: e.target.value })}
         />
       </div>
-      <Field
+      <ListField
         label="Field of study"
+        list={FIELDS_OF_STUDY}
         value={item.field}
-        onChange={(e) => change({ field: e.target.value })}
+        onChange={(field) => change({ field })}
       />
       <div className="grid grid-cols-2 gap-3">
         <Field
@@ -457,10 +465,13 @@ export function ProfileScreen() {
                 value={profile.fullName}
                 onChange={(e) => set("fullName", e.target.value)}
               />
-              <Field
-                label="Headline"
+              <HeadlineField
                 value={profile.headline}
-                onChange={(e) => set("headline", e.target.value)}
+                onChange={(value) => set("headline", value)}
+                role={profile.targetRole}
+                level={profile.experienceLevel}
+                location={profile.location}
+                skills={profile.skills.map((skill) => skill.name)}
               />
               <Field
                 label="Email"
@@ -476,15 +487,13 @@ export function ProfileScreen() {
                 value={profile.phone}
                 onChange={(e) => set("phone", e.target.value)}
               />
-              <Field
-                label="Location"
+              <LocationField
                 value={profile.location}
-                onChange={(e) => set("location", e.target.value)}
+                onChange={(value) => set("location", value)}
               />
-              <Field
-                label="Target role"
+              <RoleField
                 value={profile.targetRole}
-                onChange={(e) => set("targetRole", e.target.value)}
+                onChange={(value) => set("targetRole", value)}
               />
               <TextArea
                 className="sm:col-span-2"

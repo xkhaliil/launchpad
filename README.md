@@ -122,3 +122,9 @@ formatted with Prettier. Hooks are installed automatically by `npm install`.
 
 `.github/workflows/ci.yml` runs on every push: format check, lint, typecheck, tests
 and build.
+
+## Credits
+
+Place suggestions in the location fields use [GeoNames](https://www.geonames.org)
+data (CC BY 4.0): `lib/server/places.json`, rebuilt with
+`node scripts/build-places.mjs <folder>` (instructions in the script).

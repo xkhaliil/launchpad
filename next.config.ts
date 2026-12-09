@@ -14,6 +14,11 @@ const nextConfig: NextConfig = {
     ],
   },
   poweredByHeader: false,
+  // The place list the location fields search (app/api/places/route.ts
+  // reads it at run time, so the build cannot see it on its own).
+  outputFileTracingIncludes: {
+    "/api/places": ["./lib/server/places.json"],
+  },
   // Safe defaults for every response. Vercel adds HSTS itself. Nothing here
   // uses the camera, microphone or location (the photo tool takes a file).
   async headers() {
