@@ -1,9 +1,11 @@
 import { checkCv } from "@/lib/core/ats";
+import { withoutBlankEntries } from "@/lib/core/entries";
 import { findIssues, type Source } from "@/lib/core/consistency";
 import { findCliches, WORD_LIMIT, wordCount } from "@/lib/core/cover-letter";
 import { evaluate } from "@/lib/core/evaluation";
 import type { Profile } from "@/lib/core/types";
 import { docSpecs, LINKEDIN_FIELDS } from "./catalog";
+import { linkedinTexts } from "./linkedin";
 import {
   bioWorthProposing,
   githubAudit,
@@ -105,7 +107,9 @@ export function cvText(profile: Profile, { allFacts = false } = {}) {
   ].join("\n");
 }
 
-export function evaluation(state: AppState) {
+export function evaluation(saved: AppState) {
+  // Blank entries (just added, nothing typed) do not count yet.
+  const state = { ...saved, profile: withoutBlankEntries(saved.profile) };
   const cv = checkCv(state.profile);
   const gh = githubProgress(state);
   const issues = consistencyIssues(state);
@@ -122,6 +126,10 @@ export function evaluation(state: AppState) {
   );
   const linkedinText = linkedinLeft.filter(
     (field) => field !== "banner" && field !== "photo",
+  );
+  const written = linkedinTexts(state.profile, state.linkedinAi);
+  const linkedinReady = Boolean(
+    written.headline.trim() || written.about.trim(),
   );
 
   return evaluate([
@@ -143,12 +151,13 @@ export function evaluation(state: AppState) {
       id: "linkedin",
       label: "LinkedIn",
       ratio: state.linkedin.done.length / LINKEDIN_FIELDS.length,
-      fix: !profileHasContent(state.profile)
+      // Based on the texts the LinkedIn screen really shows.
+      fix: !linkedinReady
         ? "Fill in your profile so your LinkedIn texts can be written."
         : linkedinText.length > 0
-          ? `Copy ${linkedinText.length} suggested LinkedIn text${linkedinText.length === 1 ? "" : "s"}.`
+          ? `Copy ${linkedinText.length} LinkedIn text${linkedinText.length === 1 ? "" : "s"} to your profile and mark ${linkedinText.length === 1 ? "it" : "them"} done.`
           : "Make your LinkedIn banner and photo.",
-      href: profileHasContent(state.profile) ? "/linkedin" : "/profile",
+      href: linkedinReady ? "/linkedin" : "/profile",
     },
     {
       id: "coverLetters",
@@ -210,6 +219,24 @@ export function profileHasContent(profile: Profile): boolean {
   return (
     profile.headline.trim() !== "" &&
     (profile.summary.trim() !== "" || profile.experiences.length > 0)
+  );
+}
+
+/**
+ * Whether a CV (or website) built now would show something: a name and at
+ * least one part, whichever it is. A student with education and projects
+ * but no job yet has a CV.
+ */
+export function cvHasContent(withBlanks: Profile): boolean {
+  const profile = withoutBlankEntries(withBlanks);
+  return (
+    profile.fullName.trim() !== "" &&
+    (profile.headline.trim() !== "" ||
+      profile.summary.trim() !== "" ||
+      profile.experiences.length > 0 ||
+      profile.educations.length > 0 ||
+      profile.projects.length > 0 ||
+      profile.skills.length > 0)
   );
 }
 

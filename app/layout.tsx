@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
+import { ConsentBanner } from "@/components/consent-banner";
 import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE } from "@/lib/site";
 import "./globals.css";
 
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         {children}
+        <ConsentBanner />
       </body>
     </html>
   );

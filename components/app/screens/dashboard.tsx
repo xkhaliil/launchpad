@@ -27,15 +27,11 @@ import type { Fix } from "@/lib/core/evaluation";
 import { Site } from "@/components/sites";
 import { BANNER_DESIGNS } from "@/lib/linkedin/banner";
 import { siteData } from "@/lib/sites/data";
-import { githubAudit } from "@/lib/state/github";
+import { HEALTH_BANDS, repoCounts } from "@/lib/state/github";
 import { LINKEDIN_FIELDS } from "@/lib/state/catalog";
 import { demoNow } from "@/lib/state/clock";
 import { useCvPrefs } from "@/lib/state/cv-prefs";
-import {
-  evaluation,
-  profileHasContent,
-  sinceLabel,
-} from "@/lib/state/selectors";
+import { evaluation, cvHasContent, sinceLabel } from "@/lib/state/selectors";
 import { useAppState } from "@/lib/state/store";
 import { REVIEW_FOR } from "@/lib/state/suggestions";
 import { CvDocument } from "../cv-document";
@@ -611,7 +607,7 @@ function CvTile() {
       status={`ATS ${score}/100 · ${ready ? "ready to send" : score >= 70 ? "a few fixes away" : "needs work"}`}
       tone={ready ? "good" : "todo"}
     >
-      {profileHasContent(profile) ? (
+      {cvHasContent(profile) ? (
         <div
           className="absolute top-4 left-1/2 -translate-x-1/2 bg-white shadow-lift"
           style={{ width: 794 * 0.2, height: 1123 * 0.2 }}
@@ -624,7 +620,14 @@ function CvTile() {
           </div>
         </div>
       ) : (
-        <Empty icon={FileText} text="Fill in your profile to see your CV" />
+        <Empty
+          icon={FileText}
+          text={
+            profile.fullName.trim()
+              ? "Add your education, a project or a job to see your CV"
+              : "Add your name to see your CV"
+          }
+        />
       )}
     </Tile>
   );
@@ -684,26 +687,17 @@ function GithubTile() {
   const state = useAppState();
   const connected = state.github.connection !== null;
   const scanned = Boolean(state.github.scannedAt);
-  const { audit } = githubAudit(state);
-  const buckets = [
-    {
-      label: "Good",
-      count: audit.repos.filter((repo) => repo.score >= 80).length,
-      colour: "bg-success",
-    },
-    {
-      label: "Fair",
-      count: audit.repos.filter((repo) => repo.score >= 50 && repo.score < 80)
-        .length,
-      colour: "bg-accent",
-    },
-    {
-      label: "Needs work",
-      count: audit.repos.filter((repo) => repo.score < 50).length,
-      colour: "bg-danger",
-    },
-  ];
-  const total = audit.repos.length;
+  // The same counts as the GitHub screen (lib/state/github-selectors.ts).
+  const counts = repoCounts(state);
+  const audit = { averageScore: counts.averageScore };
+  const colour = { good: "bg-success", fair: "bg-accent", weak: "bg-danger" };
+  const buckets = HEALTH_BANDS.map((band) => ({
+    label: band.label,
+    count: counts.bands[band.id],
+    colour: colour[band.id],
+  }));
+  const total = counts.total;
+  const toImprove = counts.stages["to-improve"];
   return (
     <Tile
       href="/github"
@@ -713,7 +707,7 @@ function GithubTile() {
           ? "Not connected"
           : !scanned
             ? "Not checked yet"
-            : `${audit.averageScore} average health · ${total} repos`
+            : `${audit.averageScore} average health · ${toImprove ? `${toImprove} to improve` : `${total} repos`}`
       }
       tone={
         !connected || !scanned
@@ -801,7 +795,7 @@ function WebsiteTile() {
       }
       tone={website.published ? "good" : "todo"}
     >
-      {profileHasContent(profile) ? (
+      {cvHasContent(profile) ? (
         <div className={previewFrame}>
           <div className="flex h-5 items-center gap-1 border-b border-line bg-paper px-2">
             {[0, 1, 2].map((dot) => (
@@ -825,7 +819,11 @@ function WebsiteTile() {
       ) : (
         <Empty
           icon={ArrowUpRight}
-          text="Fill in your profile to see your site"
+          text={
+            profile.fullName.trim()
+              ? "Add your education, a project or a job to see your site"
+              : "Add your name to see your site"
+          }
         />
       )}
     </Tile>

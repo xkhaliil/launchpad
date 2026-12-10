@@ -11,6 +11,11 @@ import { accentStyle, Ext, type SiteProps } from "./shared";
 const border = "border-[#0f0f0f]";
 
 export function StudioSite({ data, accent }: SiteProps) {
+  const about = data.summary || data.headline;
+  const doing =
+    [data.role, data.headline].find(
+      (text) => text && !about.toLowerCase().includes(text.toLowerCase()),
+    ) ?? "";
   const ticker = [
     data.role ? `Open to ${data.role}` : "Portfolio",
     data.headline,
@@ -66,23 +71,25 @@ export function StudioSite({ data, accent }: SiteProps) {
         </h1>
       </header>
 
-      <div className={`mt-10 grid border-t-2 ${border} @2xl:grid-cols-3`}>
+      <div
+        className={`mt-10 grid border-t-2 ${border} ${doing ? "@2xl:grid-cols-3" : "@2xl:grid-cols-2"}`}
+      >
         <div className={`border-b-2 ${border} p-5 @2xl:border-r-2 @2xl:p-8`}>
           <p className="text-xs font-bold tracking-widest uppercase">(About)</p>
-          <p className="mt-4 text-lg leading-snug font-medium">
-            {data.summary || data.headline}
-          </p>
+          <p className="mt-4 text-lg leading-snug font-medium">{about}</p>
         </div>
-        <div
-          className={`border-b-2 ${border} bg-[var(--site)] p-5 text-white @2xl:border-r-2 @2xl:p-8`}
-        >
-          <p className="text-xs font-bold tracking-widest uppercase opacity-80">
-            (Doing)
-          </p>
-          <p className="mt-4 text-3xl leading-[1.05] font-bold tracking-tight uppercase">
-            {data.headline || data.role}
-          </p>
-        </div>
+        {doing ? (
+          <div
+            className={`border-b-2 ${border} bg-[var(--site)] p-5 text-white @2xl:border-r-2 @2xl:p-8`}
+          >
+            <p className="text-xs font-bold tracking-widest uppercase opacity-80">
+              (Doing)
+            </p>
+            <p className="mt-4 text-3xl leading-[1.05] font-bold tracking-tight uppercase">
+              {doing}
+            </p>
+          </div>
+        ) : null}
         <div className={`border-b-2 ${border} p-5 @2xl:p-8`}>
           <p className="text-xs font-bold tracking-widest uppercase">
             (Find me)
@@ -168,40 +175,50 @@ export function StudioSite({ data, accent }: SiteProps) {
         </section>
       ) : null}
 
-      {data.experiences.length || data.educations.length ? (
-        <section className="px-5 py-12 @2xl:px-10">
-          <p className="mb-5 text-xs font-bold tracking-widest uppercase">
-            (Experience)
-          </p>
-          <ul className={`border-t-2 ${border}`}>
-            {[
-              ...data.experiences.map((item) => ({
-                id: item.id,
-                what: item.title,
-                where: item.company,
-                when: item.period,
-              })),
-              ...data.educations.map((item) => ({
-                id: item.id,
-                what: item.degree || "Studies",
-                where: item.school,
-                when: item.period,
-              })),
-            ].map((item) => (
-              <li
-                key={item.id}
-                className={`grid gap-1 border-b-2 ${border} py-4 text-lg font-medium @2xl:grid-cols-[1.2fr_1fr_auto] @2xl:gap-6`}
-              >
-                <span className="font-bold uppercase">{item.what}</span>
-                <span>{item.where}</span>
-                <span className="text-sm tabular-nums opacity-60 @2xl:text-base">
-                  {item.when}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {[
+        {
+          key: "experience",
+          title: "(Experience)",
+          items: data.experiences.map((item) => ({
+            id: item.id,
+            what: item.title,
+            where: item.company,
+            when: item.period,
+          })),
+        },
+        {
+          key: "education",
+          title: "(Education)",
+          items: data.educations.map((item) => ({
+            id: item.id,
+            what: item.degree || "Studies",
+            where: item.school,
+            when: item.period,
+          })),
+        },
+      ]
+        .filter((group) => group.items.length > 0)
+        .map((group) => (
+          <section key={group.key} className="px-5 py-12 @2xl:px-10">
+            <p className="mb-5 text-xs font-bold tracking-widest uppercase">
+              {group.title}
+            </p>
+            <ul className={`border-t-2 ${border}`}>
+              {group.items.map((item) => (
+                <li
+                  key={item.id}
+                  className={`grid gap-1 border-b-2 ${border} py-4 text-lg font-medium @2xl:grid-cols-[1.2fr_1fr_auto] @2xl:gap-6`}
+                >
+                  <span className="font-bold uppercase">{item.what}</span>
+                  <span>{item.where}</span>
+                  <span className="text-sm tabular-nums opacity-60 @2xl:text-base">
+                    {item.when}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
 
       {data.skills.length ? (
         <section className="px-5 pb-12 @2xl:px-10">

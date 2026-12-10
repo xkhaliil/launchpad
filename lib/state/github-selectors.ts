@@ -127,6 +127,56 @@ export function canSuggest(state: AppState, repo: RepoSummary): boolean {
   return auditRepo(repo, demoNow()).issues.some((issue) => issue.automatable);
 }
 
+/* ------------------------------------------------ one set of counts --- */
+
+/** Health bands, the same on every screen (meters, the dashboard). */
+export const HEALTH_BANDS = [
+  { id: "good", label: "Good", min: 80 },
+  { id: "fair", label: "Fair", min: 50 },
+  { id: "weak", label: "Weak", min: 0 },
+] as const;
+export type HealthBand = (typeof HEALTH_BANDS)[number]["id"];
+
+export function healthBand(score: number): HealthBand {
+  return score >= 80 ? "good" : score >= 50 ? "fair" : "weak";
+}
+
+/**
+ * Where one repo stands, a single answer every screen counts by:
+ * - published: its suggestion is live on GitHub;
+ * - suggested: a suggestion waits for review or publishing;
+ * - to-improve: a suggestion can be written now;
+ * - done: nothing to do (fine already, skipped, or covered).
+ */
+export type RepoStage = "published" | "suggested" | "to-improve" | "done";
+
+export function repoStage(state: AppState, repo: RepoSummary): RepoStage {
+  const status = state.github.proposals[repo.name]?.status;
+  if (status === "applied") return "published";
+  if (status === "pending" || status === "approved") return "suggested";
+  return canSuggest(state, repo) ? "to-improve" : "done";
+}
+
+/** Every GitHub count the screens show, from one place. */
+export function repoCounts(state: AppState, now = demoNow()) {
+  const { repos, audit } = githubAudit(state, now);
+  const stages: Record<RepoStage, number> = {
+    published: 0,
+    suggested: 0,
+    "to-improve": 0,
+    done: 0,
+  };
+  for (const repo of repos) stages[repoStage(state, repo)] += 1;
+  const bands: Record<HealthBand, number> = { good: 0, fair: 0, weak: 0 };
+  for (const repo of audit.repos) bands[healthBand(repo.score)] += 1;
+  return {
+    total: repos.length,
+    stages,
+    bands,
+    averageScore: audit.averageScore,
+  };
+}
+
 /** The calls applying every approved proposal would make. */
 export function plannedCalls(state: AppState): PlannedCall[] {
   const repos = state.github.repos;

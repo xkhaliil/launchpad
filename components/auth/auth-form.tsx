@@ -60,7 +60,24 @@ function explain(message: string, mode: "signup" | "login"): string {
   ) {
     return "Signing in is not available right now. Check your connection, or try again in a few minutes.";
   }
-  return message;
+  if (/invalid.*email|unable to validate email|email.*invalid/i.test(message)) {
+    return "That email address does not look right. Check it and try again.";
+  }
+  if (/user already registered|already been registered/i.test(message)) {
+    return mode === "signup"
+      ? "There is already an account with this email. Log in instead."
+      : "Check your inbox for the sign-in link.";
+  }
+  if (/error sending|smtp|sending.*email/i.test(message)) {
+    return "The sign-in email could not be sent just now. Try again in a few minutes.";
+  }
+  if (/database error|unexpected|internal|server error/i.test(message)) {
+    return "Signing in is not available right now. Try again in a few minutes.";
+  }
+  // Anything else: never the sign-in service's own wording, which is
+  // technical and can say more about the backend than it should.
+  console.warn("Sign-in failed:", message);
+  return "Signing in did not work. Try again, or choose another way to sign in.";
 }
 
 const providerButton =
@@ -286,6 +303,20 @@ export function AuthForm({
           className="mt-6 rounded-2xl bg-accent-soft p-4 text-sm leading-6 text-accent-strong"
         >
           {error}
+        </p>
+      ) : null}
+
+      {mode === "signup" ? (
+        <p className="mt-6 text-xs leading-5 text-ink-muted">
+          By creating an account you accept the{" "}
+          <Link href="/terms" className="underline underline-offset-2">
+            terms of use
+          </Link>{" "}
+          and the{" "}
+          <Link href="/privacy" className="underline underline-offset-2">
+            privacy policy
+          </Link>
+          .
         </p>
       ) : null}
 

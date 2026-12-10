@@ -48,7 +48,9 @@ export function getAiObservabilityClient(): PostHog | null {
 
   posthogClient = new PostHog(token, {
     host,
-    privacyMode: false,
+    // Students' texts (profile facts, CVs, letters) never go to analytics:
+    // only how the AI did (model, speed, tokens).
+    privacyMode: true,
     enableExceptionAutocapture: false,
     flushAt: 1,
     flushInterval: 0,
@@ -86,8 +88,7 @@ export async function captureManualGeneration(
         $ai_span_name: "chat_completion",
         $ai_model: generation.model,
         $ai_provider: generation.provider,
-        $ai_input: generation.input,
-        $ai_output_choices: [{ role: "assistant", content: generation.output }],
+        // The prompt and the answer stay out: they hold students' data.
         ...(generation.inputTokens === undefined
           ? {}
           : { $ai_input_tokens: generation.inputTokens }),

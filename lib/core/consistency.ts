@@ -14,7 +14,10 @@ export const FIELD_LABELS: Record<ConsistencyField, string> = {
   email: "Email",
 };
 
-/** Exact match for these; normalised match for the rest. */
+/**
+ * Matched letter for letter, ignoring only capitals and spacing
+ * ("Hedi bou maiza" is "Hedi Bou Maiza"); the rest more loosely.
+ */
 const EXACT: ConsistencyField[] = ["fullName", "email"];
 
 const SYNONYMS: [RegExp, string][] = [
@@ -55,8 +58,11 @@ export type ConsistencyIssue = {
   severity: Severity;
 };
 
+const plain = (value: string) =>
+  value.trim().replace(/\s+/g, " ").toLowerCase();
+
 function same(field: ConsistencyField, a: string, b: string): boolean {
-  if (EXACT.includes(field)) return a.trim() === b.trim();
+  if (EXACT.includes(field)) return plain(a) === plain(b);
   const left = normalise(a);
   const right = normalise(b);
   return (

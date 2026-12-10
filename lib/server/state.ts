@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { withoutBlankEntries } from "@/lib/core/entries";
 import {
   DEFAULT_SCAN_SETTINGS,
   type RepoFileFacts,
@@ -537,7 +538,9 @@ export async function saveState(user: SessionUser, input: unknown) {
         await tx.user.update({ where: { id: userId }, data: userFields });
       }
 
-      if (patch.profile) await saveProfile(tx, userId, patch.profile);
+      if (patch.profile) {
+        await saveProfile(tx, userId, withoutBlankEntries(patch.profile));
+      }
 
       if (patch.linkedin) {
         const fields = {

@@ -169,51 +169,64 @@ export function AuroraSite({ data, accent }: SiteProps) {
           </section>
         ) : null}
 
-        {data.experiences.length || data.educations.length ? (
-          <section className="mt-24 grid gap-10 @3xl:grid-cols-[14rem_1fr]">
-            <h2 className="text-sm font-medium text-[var(--site)]">
-              Experience
-            </h2>
-            <ul className="space-y-8">
-              {[
-                ...data.experiences.map((item) => ({
-                  id: item.id,
-                  title: item.title,
-                  place: item.company,
-                  period: item.period,
-                  bullets: item.bullets,
-                })),
-                ...data.educations.map((item) => ({
-                  id: item.id,
-                  title: item.degree || "Studies",
-                  place: item.school,
-                  period: item.period,
-                  bullets: [] as string[],
-                })),
-              ].map((item) => (
-                <li key={item.id} className="relative pl-7">
-                  <span className="absolute top-2 left-0 size-2 rounded-full bg-[var(--site)] shadow-[0_0_14px_var(--site)]" />
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                    <p className="text-lg font-semibold">
-                      {item.title}
-                      <span className="text-white/50"> · {item.place}</span>
-                    </p>
-                    <p className="text-xs text-white/40 tabular-nums">
-                      {item.period}
-                    </p>
-                  </div>
-                  {item.bullets.length ? (
-                    <ul className="mt-2 space-y-1 text-[15px] leading-6 text-white/55">
-                      {item.bullets.slice(0, 2).map((bullet) => (
-                        <li key={bullet}>{bullet}</li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+        {[
+          {
+            key: "experience",
+            title: "Experience",
+            items: data.experiences.map((item) => ({
+              id: item.id,
+              title: item.title,
+              place: item.company,
+              period: item.period,
+              bullets: item.bullets,
+            })),
+          },
+          {
+            key: "education",
+            title: "Education",
+            items: data.educations.map((item) => ({
+              id: item.id,
+              title: item.degree || "Studies",
+              place: item.school,
+              period: item.period,
+              bullets: [] as string[],
+            })),
+          },
+        ]
+          .filter((group) => group.items.length > 0)
+          .map((group) => (
+            <section
+              key={group.key}
+              className="mt-24 grid gap-10 @3xl:grid-cols-[14rem_1fr]"
+            >
+              <h2 className="text-sm font-medium text-[var(--site)]">
+                {group.title}
+              </h2>
+              <ul className="space-y-8">
+                {group.items.map((item) => (
+                  <li key={item.id} className="relative pl-7">
+                    <span className="absolute top-2 left-0 size-2 rounded-full bg-[var(--site)] shadow-[0_0_14px_var(--site)]" />
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                      <p className="text-lg font-semibold">
+                        {item.title}
+                        <span className="text-white/50"> · {item.place}</span>
+                      </p>
+                      <p className="text-xs text-white/40 tabular-nums">
+                        {item.period}
+                      </p>
+                    </div>
+                    {item.bullets.length ? (
+                      <ul className="mt-2 space-y-1 text-[15px] leading-6 text-white/55">
+                        {item.bullets.slice(0, 2).map((bullet) => (
+                          <li key={bullet}>{bullet}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
 
         {data.skills.length ? (
           <section className="mt-24 grid gap-10 @3xl:grid-cols-[14rem_1fr]">

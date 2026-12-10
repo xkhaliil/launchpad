@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { demoNow } from "@/lib/state/clock";
+import { healthBand } from "@/lib/state/github-selectors";
 import type { ProposalStatus, RepoSummary } from "@/lib/core/github/types";
 
 /* Small pieces shared by the GitHub list and the repo page. */
@@ -41,8 +42,11 @@ export function useNow(live: boolean): number {
 
 /** A 0–100 health score as a short bar and the number. */
 export function HealthMeter({ score }: { score: number }) {
-  const tone =
-    score >= 80 ? "bg-success" : score >= 50 ? "bg-accent" : "bg-danger";
+  const tone = {
+    good: "bg-success",
+    fair: "bg-accent",
+    weak: "bg-danger",
+  }[healthBand(score)];
   return (
     <span className="flex items-center gap-2" title={`Health ${score} of 100`}>
       <span

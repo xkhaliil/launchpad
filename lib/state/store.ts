@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { withoutBlankEntries } from "@/lib/core/entries";
 import { saveAppState } from "@/app/actions/state";
 import type { Profile } from "@/lib/core/types";
 import { emptyState } from "./empty";
@@ -111,7 +112,11 @@ export async function flushSaves(): Promise<void> {
   const keys = [...pending];
   pending.clear();
   const patch = Object.fromEntries(
-    keys.map((key) => [key, state[key]]),
+    // Blank entries stay on screen only until something is typed in them.
+    keys.map((key) => [
+      key,
+      key === "profile" ? withoutBlankEntries(state.profile) : state[key],
+    ]),
   ) as StatePatch;
   setStatus({ saving: true });
 

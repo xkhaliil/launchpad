@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CookieSettingsButton } from "@/components/consent-banner";
 import { APP_NAME, APP_TAGLINE } from "@/lib/site";
 import { container, Logo, sheet } from "./ui";
 
@@ -16,6 +17,13 @@ const columns = [
     links: [
       { href: "/signup", label: "Sign up" },
       { href: "/login", label: "Log in" },
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      { href: "/privacy", label: "Privacy policy" },
+      { href: "/terms", label: "Terms of use" },
     ],
   },
 ];
@@ -65,9 +73,9 @@ export function SiteFooter() {
       </div>
 
       <div
-        className={`${container} grid gap-10 pt-14 pb-12 sm:grid-cols-[1.6fr_1fr_1fr] sm:pt-16 sm:pb-14`}
+        className={`${container} grid grid-cols-2 gap-10 pt-14 pb-12 sm:grid-cols-[1.6fr_1fr_1fr_1fr] sm:pt-16 sm:pb-14`}
       >
-        <div>
+        <div className="col-span-2 sm:col-span-1">
           <Logo className="text-[28px]" />
           <p className="mt-4 max-w-xs text-sm leading-6 text-paper/65">
             {APP_TAGLINE}. One profile behind every application you send.
@@ -99,9 +107,12 @@ export function SiteFooter() {
       </div>
 
       <div className={container}>
-        <p className="border-t border-paper/15 py-6 text-sm text-paper/55">
-          © 2026 {APP_NAME}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-paper/15 py-6 text-sm text-paper/55">
+          <p>© 2026 {APP_NAME}</p>
+          <CookieSettingsButton
+            className={`${linkStyle} min-h-0 hover:text-paper`}
+          />
+        </div>
       </div>
     </footer>
   );

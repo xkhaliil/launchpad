@@ -1,3 +1,4 @@
+import { hasEnded } from "@/lib/core/ai-facts";
 import { hasResult } from "@/lib/core/ats";
 import type { Evidence, RepoDraft } from "@/lib/core/github/types";
 import type { Profile } from "@/lib/core/types";
@@ -267,7 +268,9 @@ export function letterFromTemplates({
           ? `I work mainly with ${skills.slice(0, 3).join(", ")}.`
           : "[ADD: the tools you work with most.]"
     }`,
-    `I am finishing my ${studies} and can start ${education?.end ? `after ${education.end}` : "[ADD: start date]"}. I would be glad to talk about how I can help.`,
+    education && hasEnded(education.end)
+      ? `I completed my ${studies} and can start [ADD: start date]. I would be glad to talk about how I can help.`
+      : `I am finishing my ${studies} and can start ${education?.end ? `after ${education.end}` : "[ADD: start date]"}. I would be glad to talk about how I can help.`,
     `Kind regards,\n${profile.fullName}`,
   ].join("\n\n");
 }
@@ -294,7 +297,9 @@ export function linkedinFromTemplates(profile: Profile): LinkedinSuggestions {
       latest
         ? `Most recently I was ${latest.title.toLowerCase()} at ${latest.company}, where I ${lowerFirst(latest.bullets.find(hasResult) ?? latest.bullets[0] ?? "").replace(/\.$/, "")}.`
         : "",
-      education ? `I study ${education.field} at ${education.school}.` : "",
+      education
+        ? `${hasEnded(education.end) ? "I studied" : "I study"} ${education.field || education.degree} at ${education.school}.`
+        : "",
       skills.length ? `Skills: ${skills.join(", ")}.` : "",
       `Looking for: ${profile.targetRole.toLowerCase()} roles. [ADD: preferred locations or remote]`,
     ]

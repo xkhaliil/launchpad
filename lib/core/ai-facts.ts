@@ -14,6 +14,22 @@ const line = (label: string, value: string | undefined | null) =>
 const period = (start: string, end: string | null) =>
   `${start || "?"} to ${end ?? "present"}`;
 
+/**
+ * Whether a date range has ended: its end ("2024-09", or "2024" for a
+ * year) lies before `now`. No end means it is still going.
+ */
+export function hasEnded(end: string | null, now = new Date()): boolean {
+  const text = end?.trim() ?? "";
+  const match = text.match(/^(\d{4})(?:-(\d{2}))?/);
+  if (!match) return false;
+  const year = Number(match[1]);
+  // The first day after the end month (or year).
+  const after = match[2]
+    ? new Date(year, Number(match[2]), 1)
+    : new Date(year + 1, 0, 1);
+  return after.getTime() <= now.getTime();
+}
+
 /** The profile as plain text facts, the only thing a draft may use. */
 export function profileFacts(profile: Profile): string {
   const sections = [
@@ -51,7 +67,8 @@ export function profileFacts(profile: Profile): string {
           "Education:",
           ...profile.educations.map(
             (item) =>
-              `- ${[item.degree, item.field].filter(Boolean).join(" ")} at ${item.school} (${period(item.start, item.end)})${item.grade ? `, grade ${item.grade}` : ""}`,
+              // Finished or not, said outright so the tense is right.
+              `- ${[item.degree, item.field].filter(Boolean).join(" ")} at ${item.school} (${period(item.start, item.end)}, ${hasEnded(item.end) ? "finished" : "ongoing"})${item.grade ? `, grade ${item.grade}` : ""}`,
           ),
         ]
       : [],

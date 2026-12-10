@@ -1,3 +1,4 @@
+import { withoutBlankEntries } from "./entries";
 import {
   cvPlainText,
   type CvOptions,
@@ -332,12 +333,14 @@ function titleWords(title: string): string[] {
 }
 
 export function atsReport(
-  profile: Profile,
+  withBlanks: Profile,
   {
     job = null,
     options = defaultCvOptions,
   }: { job?: AtsJob | null; options?: CvOptions } = {},
 ): AtsReport {
+  // An entry nothing is typed into yet is not on the CV (lib/core/entries.ts).
+  const profile = withoutBlankEntries(withBlanks);
   const sections = visibleSections(profile, options);
   const shown = (id: (typeof sections)[number]) => sections.includes(id);
   const bullets = [

@@ -37,10 +37,8 @@ export function SplitSite({ data, accent, idPrefix = "site-" }: SiteProps) {
   const sections = [
     data.summary && { id: id("about"), title: "About" },
     data.projects.length && { id: id("work"), title: "Work" },
-    (data.experiences.length || data.educations.length) && {
-      id: id("path"),
-      title: "Experience",
-    },
+    data.experiences.length && { id: id("experience"), title: "Experience" },
+    data.educations.length && { id: id("education"), title: "Education" },
     data.skills.length && { id: id("skills"), title: "Skills" },
   ].filter((item): item is { id: string; title: string } => Boolean(item));
   const number = (id: string) =>
@@ -174,53 +172,64 @@ export function SplitSite({ data, accent, idPrefix = "site-" }: SiteProps) {
             </Section>
           ) : null}
 
-          {data.experiences.length || data.educations.length ? (
-            <Section
-              id={id("path")}
-              number={number(id("path"))}
-              title="Experience"
-            >
-              <ul className="border-l-2 border-[var(--site)]/20">
-                {[
-                  ...data.experiences.map((item) => ({
-                    id: item.id,
-                    title: item.title,
-                    place: item.company,
-                    period: item.period,
-                    bullets: item.bullets,
-                  })),
-                  ...data.educations.map((item) => ({
-                    id: item.id,
-                    title: item.degree || "Studies",
-                    place: item.school,
-                    period: item.period,
-                    bullets: [] as string[],
-                  })),
-                ].map((item) => (
-                  <li key={item.id} className="relative pb-8 pl-7 last:pb-0">
-                    <span className="absolute top-1.5 -left-[7px] size-3 rounded-full border-2 border-white bg-[var(--site)]" />
-                    <p className="text-xs font-semibold text-[#141414]/50 tabular-nums">
-                      {item.period}
-                    </p>
-                    <p className="mt-1 text-lg font-bold tracking-tight">
-                      {item.title}
-                      <span className="font-medium text-[#141414]/55">
-                        {" "}
-                        — {item.place}
-                      </span>
-                    </p>
-                    {item.bullets.length ? (
-                      <ul className="mt-2 space-y-1 text-[15px] leading-6 text-[#141414]/65">
-                        {item.bullets.slice(0, 3).map((bullet) => (
-                          <li key={bullet}>{bullet}</li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          ) : null}
+          {[
+            {
+              key: "experience",
+              title: "Experience",
+              items: data.experiences.map((item) => ({
+                id: item.id,
+                title: item.title,
+                place: item.company,
+                period: item.period,
+                bullets: item.bullets,
+              })),
+            },
+            {
+              key: "education",
+              title: "Education",
+              items: data.educations.map((item) => ({
+                id: item.id,
+                title: item.degree || "Studies",
+                place: item.school,
+                period: item.period,
+                bullets: [] as string[],
+              })),
+            },
+          ]
+            .filter((group) => group.items.length > 0)
+            .map((group) => (
+              <Section
+                key={group.key}
+                id={id(group.key)}
+                number={number(id(group.key))}
+                title={group.title}
+              >
+                <ul className="border-l-2 border-[var(--site)]/20">
+                  {group.items.map((item) => (
+                    <li key={item.id} className="relative pb-8 pl-7 last:pb-0">
+                      <span className="absolute top-1.5 -left-[7px] size-3 rounded-full border-2 border-white bg-[var(--site)]" />
+                      <p className="text-xs font-semibold text-[#141414]/50 tabular-nums">
+                        {item.period}
+                      </p>
+                      <p className="mt-1 text-lg font-bold tracking-tight">
+                        {item.title}
+                        <span className="font-medium text-[#141414]/55">
+                          {" "}
+                          — {item.place}
+                        </span>
+                      </p>
+                      {item.bullets.length ? (
+                        <ul className="mt-2 space-y-1 text-[15px] leading-6 text-[#141414]/65">
+                          {item.bullets.slice(0, 3).map((bullet) => (
+                            <li key={bullet}>{bullet}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            ))}
 
           {data.skills.length ? (
             <Section

@@ -245,10 +245,12 @@ export function BentoSite({ data, accent }: SiteProps) {
           </Tile>
         ) : null}
 
-        {/* Experience and education. */}
+        {/* Experience and education, each under its own label. */}
         {data.experiences.length || data.educations.length ? (
           <Tile className="@2xl:col-span-2">
-            <p className={label}>Path</p>
+            {data.experiences.length ? (
+              <p className={label}>Experience</p>
+            ) : null}
             <ul className="mt-3 divide-y divide-black/[0.06]">
               {data.experiences.map((item) => (
                 <li key={item.id} className="flex items-center gap-3 py-3">
@@ -267,6 +269,15 @@ export function BentoSite({ data, accent }: SiteProps) {
                   </span>
                 </li>
               ))}
+            </ul>
+            {data.educations.length ? (
+              <p
+                className={`${label} ${data.experiences.length ? "mt-5" : ""}`}
+              >
+                Education
+              </p>
+            ) : null}
+            <ul className="mt-3 divide-y divide-black/[0.06]">
               {data.educations.map((item) => (
                 <li key={item.id} className="flex items-center gap-3 py-3">
                   <GraduationCap

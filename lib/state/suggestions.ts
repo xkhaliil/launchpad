@@ -44,6 +44,8 @@ export type SuggestionTarget =
   | { kind: "repo"; name: string }
   | { kind: "linkedin"; field: LinkedinField }
   | { kind: "bullet"; before: string }
+  /** The profile's name, from how another place writes it. */
+  | { kind: "profile-name" }
   | {
       kind: "mismatch";
       sourceId: "linkedin" | "github";
@@ -260,6 +262,24 @@ export function pendingSuggestions(
       (issue.field === "headline" ||
         (sourceId === "linkedin" && issue.field === "location"));
     if (coveredHere) continue;
+    if (issue.field === "fullName") {
+      // Which spelling is right is the student's call: the suggestion
+      // changes the profile, never the other place.
+      list.push({
+        id: `name-${sourceId}`,
+        areas: ["consistency"],
+        where: "Profile",
+        title: `Your name is written differently on ${issue.sourceLabel}`,
+        before: issue.expected,
+        after: issue.value,
+        why: `Use the spelling from ${issue.sourceLabel} in your profile, or skip this if your profile is right.`,
+        mode: "apply",
+        editable: true,
+        multiline: false,
+        target: { kind: "profile-name" },
+      });
+      continue;
+    }
     list.push({
       id: `mismatch-${sourceId}-${issue.field}`,
       areas: ["consistency"],
@@ -273,6 +293,39 @@ export function pendingSuggestions(
       multiline: false,
       target: { kind: "mismatch", sourceId, field: issue.field },
     });
+  }
+
+  // A name in lower case in the profile, written properly elsewhere: not a
+  // mismatch, but worth fixing from that spelling.
+  const own = state.profile.fullName.trim();
+  const capitals = (value: string) => (value.match(/\p{Lu}/gu) ?? []).length;
+  for (const [sourceId, label] of [
+    ["github", "GitHub"],
+    ["linkedin", "LinkedIn"],
+  ] as const) {
+    const other = state.sources[sourceId].fullName?.trim() ?? "";
+    if (
+      own &&
+      other &&
+      other !== own &&
+      other.toLowerCase() === own.toLowerCase() &&
+      capitals(other) > capitals(own)
+    ) {
+      list.push({
+        id: "name-capitals",
+        areas: ["consistency"],
+        where: "Profile",
+        title: "Capitalise your name",
+        before: own,
+        after: other,
+        why: `Written as on ${label}.`,
+        mode: "apply",
+        editable: true,
+        multiline: false,
+        target: { kind: "profile-name" },
+      });
+      break;
+    }
   }
 
   // Most points first, by the area each suggestion is named after.

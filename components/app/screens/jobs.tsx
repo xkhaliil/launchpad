@@ -352,6 +352,10 @@ export function JobsScreen() {
       GENERIC,
   );
   const [adding, setAdding] = useState(false);
+  // The generic letter, asked for: shown even before any job ad exists.
+  const [genericChosen, setGenericChosen] = useState(
+    params.get("ad") === GENERIC,
+  );
   const [view, setView] = useState<"list" | "board">("list");
   const [filter, setFilter] = useState<Filter>("active");
   const [sort, setSort] = useState<Sort>("recent");
@@ -409,15 +413,24 @@ export function JobsScreen() {
   const detail = useRef<HTMLDivElement>(null);
   const open = (id: string, nextTab?: JobTab) => {
     setSelectedId(id);
+    if (id === GENERIC) setGenericChosen(true);
     if (nextTab) setTab(nextTab);
     setView("list");
-    // On phones the detail sits under the list: bring it into view.
+    // Bring the detail into view when it is not: under the list on phones,
+    // above the fold after scrolling down a long list.
     requestAnimationFrame(() => {
-      if (window.innerWidth < 1024) {
+      const box = detail.current?.getBoundingClientRect();
+      if (
+        box &&
+        (window.innerWidth < 1024 ||
+          box.top < 0 ||
+          box.top > window.innerHeight)
+      ) {
         detail.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     });
   };
+  const welcome = !job && jobAds.length === 0 && !adding && !genericChosen;
 
   const filters: { value: Filter; label: string }[] = [
     { value: "active", label: `Active ${active.length}` },
@@ -582,10 +595,10 @@ export function JobsScreen() {
               <li className="pt-3">
                 <button
                   type="button"
-                  onClick={() => setSelectedId(GENERIC)}
-                  aria-current={selectedId === GENERIC ? "true" : undefined}
+                  onClick={() => open(GENERIC)}
+                  aria-current={!job && !welcome ? "true" : undefined}
                   className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
-                    !job
+                    !job && !welcome
                       ? "bg-surface shadow-[0_1px_2px_rgb(26_22_19/0.06),0_0_0_1px_var(--color-line)]"
                       : "hover:bg-ink/4"
                   }`}
@@ -627,7 +640,7 @@ export function JobsScreen() {
                   onEmail={setEmail}
                 />
               </>
-            ) : jobAds.length === 0 && !adding ? (
+            ) : welcome ? (
               <section className="rounded-3xl border border-dashed border-ink/20 px-6 py-12 text-center">
                 <span className="mx-auto grid size-12 place-items-center rounded-full bg-ink text-paper">
                   <Send className="size-5" aria-hidden />
@@ -647,6 +660,16 @@ export function JobsScreen() {
                   <Plus className="size-4" aria-hidden />
                   Add your first job ad
                 </button>
+                <p className="mt-4 text-sm text-ink-muted">
+                  No ad yet?{" "}
+                  <button
+                    type="button"
+                    onClick={() => open(GENERIC)}
+                    className="font-medium text-ink underline underline-offset-2"
+                  >
+                    Write a generic letter
+                  </button>
+                </p>
               </section>
             ) : (
               <GenericDetail />

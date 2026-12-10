@@ -108,6 +108,13 @@ if (
   notes.push("No AI keys: drafts come from templates.");
 }
 
+// Who runs the site, for /privacy and /terms (GDPR asks for it).
+if (!env("LEGAL_NAME") || !env("CONTACT_EMAIL")) {
+  warnings.push(
+    "LEGAL_NAME and CONTACT_EMAIL are not both set: the privacy policy and terms name no one to contact.",
+  );
+}
+
 // The admin panel: all three or none.
 const admin = ["ADMIN_EMAIL", "ADMIN_PASSWORD_HASH", "ADMIN_SESSION_SECRET"];
 const adminSet = admin.filter((name) => env(name));

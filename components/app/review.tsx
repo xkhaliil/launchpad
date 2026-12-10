@@ -24,7 +24,7 @@ import { setBioStatus, updateProposal } from "@/lib/state/github";
 import { linkedinTexts } from "@/lib/state/linkedin";
 import { evaluation } from "@/lib/state/selectors";
 import { ask } from "@/lib/state/questions";
-import { useAppState } from "@/lib/state/store";
+import { updateProfile, useAppState } from "@/lib/state/store";
 import {
   pendingSuggestions,
   readyToAccept,
@@ -79,6 +79,7 @@ function acceptLabel(suggestion: Suggestion) {
   if (suggestion.mode === "approve") return "Approve";
   if (suggestion.target.kind === "github-bio") return "Apply on GitHub";
   if (suggestion.target.kind === "mismatch") return "Use profile value";
+  if (suggestion.target.kind === "profile-name") return "Use in my profile";
   return "Use this";
 }
 
@@ -198,6 +199,9 @@ export function ReviewProvider({ children }: { children: ReactNode }) {
     if (target.kind === "bullet") replaceBullet(target.before, text.trim());
     if (target.kind === "mismatch")
       matchProfileValue(target.sourceId, target.field, suggestion.after);
+    if (target.kind === "profile-name") {
+      updateProfile((profile) => ({ ...profile, fullName: text.trim() }));
+    }
     setFlash(
       suggestion.mode === "copy"
         ? "Copied"

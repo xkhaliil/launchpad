@@ -32,6 +32,7 @@ import {
   githubAudit,
   githubCounts,
   plannedCalls,
+  repoStage,
   setBioStatus,
   setScanSetting,
   suggestionsLeft,
@@ -88,7 +89,7 @@ const PAGE_SIZE = 20;
 
 type Stage = "check" | "suggest" | "review" | "publish" | "done";
 
-type Filter = "all" | "needs-work" | "suggested" | "published";
+type Filter = "all" | "to-improve" | "suggested" | "published";
 
 const SCAN_SETTINGS: {
   key: keyof ScanSettings;
@@ -203,7 +204,9 @@ function Repositories() {
           onClick={() => suggestFor(batch.map((repo) => repo.name))}
         >
           <Sparkles className="size-4" aria-hidden />
-          Suggest fixes for {count(batch.length, "repo")}
+          {batch.length < toSuggest.length
+            ? `Suggest fixes for ${batch.length} of ${toSuggest.length}`
+            : `Suggest fixes for ${count(batch.length, "repo")}`}
         </button>
       )
     ) : stage === "review" ? (
@@ -506,28 +509,19 @@ function RepoList({
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const listTop = useRef<HTMLElement>(null);
-  const now = demoNow();
-
-  const needsWork = (repo: RepoSummary) =>
-    state.github.proposals[repo.name]?.status !== "applied" &&
-    auditRepo(repo, now).issues.some((issue) => issue.automatable);
-  const suggested = (repo: RepoSummary) => {
-    const status = state.github.proposals[repo.name]?.status;
-    return status !== undefined && status !== "applied";
-  };
-  const published = (repo: RepoSummary) =>
-    state.github.proposals[repo.name]?.status === "applied";
-
+  // One rule for every count (lib/state/github-selectors.ts, repoStage):
+  // the journey above, these filters and the dashboard agree.
+  const stage = (repo: RepoSummary) => repoStage(state, repo);
   const tally = {
-    "needs-work": repos.filter(needsWork).length,
-    suggested: repos.filter(suggested).length,
-    published: repos.filter(published).length,
+    "to-improve": repos.filter((repo) => stage(repo) === "to-improve").length,
+    suggested: repos.filter((repo) => stage(repo) === "suggested").length,
+    published: repos.filter((repo) => stage(repo) === "published").length,
   };
   const options = [
     { value: "all" as const, label: `All ${repos.length}` },
     {
-      value: "needs-work" as const,
-      label: `Needs work ${tally["needs-work"]}`,
+      value: "to-improve" as const,
+      label: `To improve ${tally["to-improve"]}`,
     },
     ...(tally.suggested > 0
       ? [{ value: "suggested" as const, label: `Suggested ${tally.suggested}` }]
@@ -542,15 +536,7 @@ function RepoList({
 
   const words = query.trim().toLowerCase();
   const shown = repos
-    .filter((repo) =>
-      active === "needs-work"
-        ? needsWork(repo)
-        : active === "suggested"
-          ? suggested(repo)
-          : active === "published"
-            ? published(repo)
-            : true,
-    )
+    .filter((repo) => (active === "all" ? true : stage(repo) === active))
     .filter(
       (repo) =>
         !words ||
