@@ -1,0 +1,263 @@
+import { CircleAlert, CircleCheck } from "lucide-react";
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { Refresh } from "@/components/admin/refresh";
+import {
+  AdminHeader,
+  Facts,
+  numberFormat,
+  PageSkeleton,
+  Panel,
+} from "@/components/admin/ui";
+import { formatBytes } from "@/lib/core/admin-metrics";
+import { requireAdmin } from "@/lib/server/admin/auth";
+import { systemHealth } from "@/lib/server/admin/data";
+
+export const metadata: Metadata = { title: "System" };
+
+export default function AdminSystemPage() {
+  return (
+    <Suspense fallback={<PageSkeleton title="System" />}>
+      <System />
+    </Suspense>
+  );
+}
+
+/** Supabase's free plan: 500 MB of database, 1 GB of files. */
+const FREE_DATABASE = 500 * 1024 * 1024;
+const FREE_STORAGE = 1024 * 1024 * 1024;
+
+function Health({ ok, children }: { ok: boolean; children: string }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${ok ? "bg-success-soft text-success" : "bg-danger/10 text-danger"}`}
+    >
+      {ok ? (
+        <CircleCheck aria-hidden className="size-3.5" />
+      ) : (
+        <CircleAlert aria-hidden className="size-3.5" />
+      )}
+      {children}
+    </span>
+  );
+}
+
+function Usage({ used, limit }: { used: number; limit: number }) {
+  const share = Math.min(1, used / limit);
+  return (
+    <div className="mt-4">
+      <div className="flex justify-between text-xs text-ink-muted">
+        <span>{formatBytes(used)} used</span>
+        <span>of {formatBytes(limit)} on Supabase Free</span>
+      </div>
+      <div
+        aria-hidden
+        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink/8"
+      >
+        <div
+          className={`h-full rounded-full ${share > 0.8 ? "bg-danger" : "bg-accent"}`}
+          style={{ width: `${Math.max(1, Math.round(share * 100))}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+async function System() {
+  await requireAdmin();
+  const health = await systemHealth();
+  const now = new Date();
+  const at = now.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const problems = health.config.filter((item) => !item.ok).length;
+
+  return (
+    <div className="space-y-6">
+      <AdminHeader
+        title="System"
+        description={
+          !health.database.ok || !health.auth.ok
+            ? "Something needs attention."
+            : problems
+              ? `Running. ${problems} integration${problems === 1 ? " is" : "s are"} not set up.`
+              : "Everything is running and set up."
+        }
+        actions={<Refresh at={at} />}
+      />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Panel
+          title="Database"
+          id="system-db"
+          action={
+            <Health ok={health.database.ok}>
+              {health.database.ok ? `${health.database.ms} ms` : "Down"}
+            </Health>
+          }
+        >
+          {health.database.ok ? (
+            <>
+              <Facts
+                items={[
+                  {
+                    label: "Postgres",
+                    value: health.database.version.split(" ")[0],
+                  },
+                  { label: "Size", value: formatBytes(health.database.bytes) },
+                ]}
+              />
+              <Usage used={health.database.bytes} limit={FREE_DATABASE} />
+            </>
+          ) : (
+            <p className="text-sm text-danger">
+              {"error" in health.database
+                ? health.database.error
+                : "Unreachable"}
+            </p>
+          )}
+        </Panel>
+
+        <Panel
+          title="Sign-in service"
+          id="system-auth"
+          action={
+            <Health ok={health.auth.ok}>
+              {health.auth.ok ? `${health.auth.ms} ms` : "Down"}
+            </Health>
+          }
+        >
+          <Facts
+            items={[
+              { label: "Provider", value: "Supabase Auth" },
+              {
+                label: "Ways to sign in",
+                value: health.auth.providers.length
+                  ? health.auth.providers
+                      .map(
+                        (name) =>
+                          ({
+                            github: "GitHub",
+                            google: "Google",
+                            email: "Email link",
+                          })[name] ?? name,
+                      )
+                      .join(", ")
+                  : "Unknown",
+              },
+            ]}
+          />
+        </Panel>
+
+        <Panel title="File storage" id="system-files">
+          {health.counts ? (
+            <>
+              <Facts
+                items={[
+                  {
+                    label: "Files",
+                    value: numberFormat.format(health.counts.files),
+                  },
+                  {
+                    label: "Size",
+                    value: formatBytes(health.counts.fileBytes),
+                  },
+                ]}
+              />
+              <Usage used={health.counts.fileBytes} limit={FREE_STORAGE} />
+            </>
+          ) : (
+            <p className="text-sm text-ink-muted">
+              Unknown while the database is down.
+            </p>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Panel
+          title="Integrations"
+          id="system-config"
+          className="lg:col-span-2"
+        >
+          <ul className="divide-y divide-line">
+            {health.config.map((item) => (
+              <li
+                key={item.label}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3"
+              >
+                <span className="flex items-center gap-2.5 text-sm font-medium">
+                  {item.ok ? (
+                    <CircleCheck aria-hidden className="size-4 text-success" />
+                  ) : (
+                    <CircleAlert aria-hidden className="size-4 text-accent" />
+                  )}
+                  {item.label}
+                  <span className="sr-only">
+                    {item.ok ? "(set up)" : "(not set up)"}
+                  </span>
+                </span>
+                <span className="text-sm text-ink-muted">{item.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+
+        <div className="space-y-4">
+          <Panel title="Records" id="system-counts">
+            {health.counts ? (
+              <Facts
+                items={[
+                  {
+                    label: "Students",
+                    value: numberFormat.format(health.counts.users),
+                  },
+                  {
+                    label: "Profiles",
+                    value: numberFormat.format(health.counts.profiles),
+                  },
+                  {
+                    label: "Applications",
+                    value: numberFormat.format(health.counts.applications),
+                  },
+                  {
+                    label: "Repositories",
+                    value: numberFormat.format(health.counts.repos),
+                  },
+                  {
+                    label: "GitHub proposals",
+                    value: numberFormat.format(health.counts.githubChanges),
+                  },
+                  {
+                    label: "Score changes",
+                    value: numberFormat.format(health.counts.evaluations),
+                  },
+                  {
+                    label: "Admin sign-ins",
+                    value: numberFormat.format(health.counts.adminEvents),
+                  },
+                ]}
+              />
+            ) : (
+              <p className="text-sm text-ink-muted">
+                Unknown while the database is down.
+              </p>
+            )}
+          </Panel>
+          <Panel title="Deployment" id="system-runtime">
+            <Facts
+              items={[
+                { label: "Environment", value: health.runtime.environment },
+                { label: "Region", value: health.runtime.region },
+                { label: "Version", value: health.runtime.commit ?? "Local" },
+                { label: "Node", value: health.runtime.node },
+                { label: "Address", value: health.runtime.appUrl ?? "—" },
+              ]}
+            />
+          </Panel>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { currentUser } from "@/lib/server/auth";
+import { db } from "@/lib/server/db";
 import { loadState } from "@/lib/server/state";
+
+const HOUR = 3_600_000;
 
 /** The signed-in student's data, for the app screens (lib/state/store.ts). */
 export async function GET() {
@@ -9,7 +12,24 @@ export async function GET() {
     return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   }
   try {
-    return NextResponse.json(await loadState(user), {
+    const state = await loadState(user);
+    // When they last used the app, for the admin panel: at most hourly,
+    // after the answer is sent.
+    after(() =>
+      db()
+        .user.updateMany({
+          where: {
+            id: user.id,
+            OR: [
+              { lastSeenAt: null },
+              { lastSeenAt: { lt: new Date(Date.now() - HOUR) } },
+            ],
+          },
+          data: { lastSeenAt: new Date() },
+        })
+        .catch((error: unknown) => console.error("Last seen not saved", error)),
+    );
+    return NextResponse.json(state, {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {

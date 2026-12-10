@@ -13,6 +13,7 @@ import {
   cleanLetter,
   draftLetter,
   draftRepo,
+  readCv,
   readJobAd,
   writeLinkedin,
 } from "./writer";
@@ -399,5 +400,98 @@ describe("AI writer with the student's own key", () => {
     ]);
     expect(result.fellBack).toBe(true);
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe("reading a CV", () => {
+  const CV = `Ada Lovelace
+Backend Developer
+ada.lovelace@example.com | +49 151 2345 6789
+
+EXPERIENCE
+Backend Intern, Northwind Logistics
+Sep 2024 – Present
+- Built a REST API in Go that serves 40k shipment lookups a day
+
+SKILLS
+Go, PostgreSQL, Docker`;
+
+  beforeEach(() => {
+    vi.stubEnv("GROQ_API_KEY", "gsk_test");
+    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("sorts the CV with the AI and drops what it invented", async () => {
+    answers({
+      content: JSON.stringify({
+        fullName: "Ada Lovelace",
+        headline: "Backend Developer",
+        email: null,
+        phone: null,
+        location: null,
+        links: { linkedin: null, github: null, website: null },
+        summary: null,
+        experiences: [
+          {
+            title: "Backend Intern",
+            company: "Northwind Logistics",
+            location: null,
+            start: "Sep 2024",
+            end: "present",
+            bullets: [
+              "Built a REST API in Go that serves 40k shipment lookups a day",
+            ],
+          },
+          {
+            title: "Staff Engineer",
+            company: "Stripe",
+            location: null,
+            start: "2020",
+            end: "2022",
+            bullets: [],
+          },
+        ],
+        educations: [],
+        projects: [],
+        skills: ["Go", "PostgreSQL", "Kubernetes"],
+        languages: [],
+        certifications: [],
+      }),
+    });
+    const result = await readCv(CV, launchpadProviders());
+    expect(result.fellBack).toBe(false);
+    expect(result.value.experiences).toEqual([
+      {
+        title: "Backend Intern",
+        company: "Northwind Logistics",
+        location: "",
+        start: "2024-09",
+        end: null,
+        bullets: [
+          "Built a REST API in Go that serves 40k shipment lookups a day",
+        ],
+      },
+    ]);
+    expect(result.value.skills).not.toContain("Kubernetes");
+    expect(result.value.email).toBe("ada.lovelace@example.com");
+    expect(sent[0].body).toMatchObject({
+      model: "openai/gpt-oss-120b",
+      response_format: { type: "json_object" },
+    });
+  });
+
+  it("still reads contact details and skills when the AI fails", async () => {
+    answers({ status: 500 });
+    const result = await readCv(CV, launchpadProviders());
+    expect(result.fellBack).toBe(true);
+    expect(result.value.fullName).toBe("Ada Lovelace");
+    expect(result.value.skills).toEqual(
+      expect.arrayContaining(["Go", "PostgreSQL", "Docker"]),
+    );
+    expect(result.value.experiences).toEqual([]);
   });
 });

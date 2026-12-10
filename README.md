@@ -29,6 +29,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run db:migrate`    | Make a new migration in development                     |
 | `npm run ai:check`      | Check the AI keys in `.env.local`                       |
 | `npm run stripe:listen` | Forward Stripe's test webhooks to the local server      |
+| `npm run admin:hash`    | Make the admin password hash (see Admin panel)          |
 
 ## How the app works
 
@@ -61,19 +62,20 @@ Project → Settings → Environment Variables, for **Production** (and
 **Preview** if you use preview links). The names and where each value comes
 from are in `.env.example`.
 
-| Variable                                     | Needed  | Note                                                                                        |
-| -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`                   | Yes     |                                                                                             |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`       | Yes     |                                                                                             |
-| `SUPABASE_SECRET_KEY`                        | Yes     | Server only.                                                                                |
-| `DATABASE_URL`                               | Yes     | The transaction pooler, port 6543.                                                          |
-| `TOKEN_ENCRYPTION_KEY`                       | Yes     | The **same** key as locally if it is the same database, or stored tokens and keys are lost. |
-| `NEXT_PUBLIC_APP_URL`                        | Later   | Your `https://` domain. Empty: the project's `vercel.app` domain is used.                   |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | For Pro | The webhook secret comes from step 4, not from `stripe:listen`.                             |
-| `RESEND_API_KEY`, `EMAIL_FROM`               | Email   | `EMAIL_FROM` on a domain verified in Resend.                                                |
-| `GROQ_API_KEY`, `CLOUDFLARE_*`               | AI      | Without them, drafts come from templates.                                                   |
-| `NEXT_PUBLIC_POSTHOG_*`                      | No      | Analytics.                                                                                  |
-| `DIRECT_URL`, `DATABASE_CA_CERT`             | No      | Migrations run from your computer (step 3).                                                 |
+| Variable                                                     | Needed  | Note                                                                                        |
+| ------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`                                   | Yes     |                                                                                             |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`                       | Yes     |                                                                                             |
+| `SUPABASE_SECRET_KEY`                                        | Yes     | Server only.                                                                                |
+| `DATABASE_URL`                                               | Yes     | The transaction pooler, port 6543.                                                          |
+| `TOKEN_ENCRYPTION_KEY`                                       | Yes     | The **same** key as locally if it is the same database, or stored tokens and keys are lost. |
+| `NEXT_PUBLIC_APP_URL`                                        | Later   | Your `https://` domain. Empty: the project's `vercel.app` domain is used.                   |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                 | For Pro | The webhook secret comes from step 4, not from `stripe:listen`.                             |
+| `RESEND_API_KEY`, `EMAIL_FROM`                               | Email   | `EMAIL_FROM` on a domain verified in Resend.                                                |
+| `GROQ_API_KEY`, `CLOUDFLARE_*`                               | AI      | Without them, drafts come from templates.                                                   |
+| `NEXT_PUBLIC_POSTHOG_*`                                      | No      | Analytics.                                                                                  |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET` | Admin   | The same values as in `.env.local` (see Admin panel).                                       |
+| `DIRECT_URL`, `DATABASE_CA_CERT`                             | No      | Migrations run from your computer (step 3).                                                 |
 
 Never set `LAUNCHPAD_DEV_USER_ID` on Vercel. A production build stops with a
 list of what is missing or wrong (`scripts/check-env.mjs`, names only, never
@@ -112,6 +114,24 @@ With `<domain>` the site's address (for example `launchpad.vercel.app`):
 - `NEXT_PUBLIC_` values are written into the browser code at build time, and
   everyone can read them: never put a secret under such a name (the build
   check refuses known secret keys there).
+
+## Admin panel
+
+`/admin` is a read-only panel for monitoring Launchpad: students, activity,
+revenue and the health of every service. It has its own sign-in, separate
+from students' accounts.
+
+- **Set it up:** `npm run admin:hash -- --write --email you@example.com`
+  asks for a password (twice, hidden) and writes `ADMIN_EMAIL`,
+  `ADMIN_PASSWORD_HASH` (scrypt) and `ADMIN_SESSION_SECRET` to
+  `.env.local`. Copy the same three to Vercel. The password itself is never
+  stored or written in the code.
+- **Change the password:** run the same command again; every admin session
+  ends.
+- **Safety:** sessions are signed, HTTP-only cookies that last 8 hours; after
+  5 wrong passwords from one address (or 50 overall) in 15 minutes, signing
+  in pauses; every attempt is in Activity → Admin sign-ins. Use a long
+  passphrase in production.
 
 ## Git hooks
 

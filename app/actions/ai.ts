@@ -3,6 +3,7 @@
 import { ZodError } from "zod";
 import * as z from "zod";
 import type { JobAdDetails } from "@/lib/ai/provider";
+import type { CvImport } from "@/lib/core/cv-import";
 import { extractKeywords } from "@/lib/core/keywords";
 import { can } from "@/lib/core/plans";
 import { AiUnavailable } from "@/lib/server/ai/chat";
@@ -10,6 +11,7 @@ import { providersFor } from "@/lib/server/ai/keys";
 import { startAiTurn } from "@/lib/server/ai/observability";
 import {
   draftLetter,
+  readCv as readCvText,
   readJobAd as readAd,
   writeLinkedin,
 } from "@/lib/server/ai/writer";
@@ -61,6 +63,36 @@ export type JobAdResult = JobAdDetails & {
   fellBack: boolean;
   keyRefused?: boolean;
 };
+
+export type CvResult = {
+  cv: CvImport;
+  /** "ai": sorted by the AI; "basic": contact details and skills only. */
+  read: "ai" | "basic";
+  fellBack: boolean;
+  keyRefused?: boolean;
+};
+
+/**
+ * A CV's details, from its text. The file stays in the browser: only the
+ * text is sent, and nothing is saved until the student says so.
+ */
+export async function readCv(text: string): Promise<AiResult<CvResult>> {
+  return run(async (user) => {
+    const cv = z.string().trim().min(60).max(40_000).parse(text);
+    const providers = await providersFor(user.id);
+    const { value, fellBack, keyRefused } = await readCvText(
+      cv,
+      providers,
+      startAiTurn(user.id),
+    );
+    return {
+      cv: value,
+      read: providers.length > 0 && !fellBack ? "ai" : "basic",
+      fellBack,
+      keyRefused,
+    };
+  });
+}
 
 /** Company and title from a pasted ad. Only the ad is sent. */
 export async function readJobAd(text: string): Promise<AiResult<JobAdResult>> {

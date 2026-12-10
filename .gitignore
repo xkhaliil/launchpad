@@ -49,3 +49,6 @@ next-env.d.ts
 
 # MediaPipe runtime, copied from node_modules on install (scripts/copy-mediapipe.mjs)
 /public/mediapipe/
+
+# PDF.js worker, copied from node_modules on install (scripts/copy-pdfjs.mjs)
+/public/pdfjs/

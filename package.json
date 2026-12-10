@@ -15,12 +15,13 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "test": "vitest run",
-    "postinstall": "prisma generate && node scripts/copy-mediapipe.mjs",
+    "postinstall": "prisma generate && node scripts/copy-mediapipe.mjs && node scripts/copy-pdfjs.mjs",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "stripe:listen": "node scripts/stripe-listen.mjs",
-    "ai:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ai-check.mjs"
+    "ai:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ai-check.mjs",
+    "admin:hash": "node scripts/admin-hash.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.6.0",
@@ -37,10 +38,12 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.1",
     "docx": "9.16.0",
+    "fflate": "0.8.4",
     "gsap": "^3.15.1",
     "lucide-react": "^1.73.0",
     "next": "16.4.6",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "6.5.438",
     "pg": "^8.23.1",
     "posthog-js": "^1.453.0",
     "posthog-node": "^6.0.5",

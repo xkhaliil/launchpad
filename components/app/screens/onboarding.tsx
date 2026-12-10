@@ -19,6 +19,12 @@ import {
   useState,
 } from "react";
 import {
+  type CvImport,
+  guessRole,
+  importCounts,
+  mergeImport,
+} from "@/lib/core/cv-import";
+import {
   DEGREES,
   FIELDS_OF_STUDY,
   KNOWN_SKILLS,
@@ -44,6 +50,7 @@ import {
 } from "@/lib/state/store";
 import { APP_NAME } from "@/lib/site";
 import { Combobox } from "../combobox";
+import { CvImporter } from "../cv-import";
 import {
   HeadlineField,
   ListField,
@@ -54,13 +61,21 @@ import { btn, Field } from "../ui";
 import { ConnectGithub } from "./github-connect";
 
 /*
- * The first visit after signing up: what the student aims for, who they
- * are, their degree, GitHub (optional) and their skills. Each step is
+ * The first visit after signing up: their CV (optional: it fills in what
+ * it can), what the student aims for, who they are, their degree, GitHub
+ * (optional) and their skills. Each step is
  * saved when it is left, so a reload loses nothing; the last one opens
  * the dashboard. Everything here can be changed later in Profile.
  */
 
-const STEPS = ["Your goal", "About you", "Education", "GitHub", "Skills"];
+const STEPS = [
+  "Your CV",
+  "Your goal",
+  "About you",
+  "Education",
+  "GitHub",
+  "Skills",
+];
 
 const LEVELS: { id: ExperienceLevel; label: string; detail: string }[] = [
   { id: "student", label: "Final-year student", detail: "Graduating soon" },
@@ -159,9 +174,9 @@ function OnboardingSteps() {
 
   /** What each step keeps when it is left, forwards or back. */
   const save = () => {
-    if (step === 0) {
+    if (step === 1) {
       saveProfile({ targetRole: role.trim(), experienceLevel: level });
-    } else if (step === 1) {
+    } else if (step === 2) {
       saveProfile({
         fullName: fullName.trim(),
         location: location.trim(),
@@ -173,7 +188,7 @@ function OnboardingSteps() {
           ...(linkedin.trim() ? { linkedin: linkedin.trim() } : {}),
         },
       });
-    } else if (step === 2 && hasEducation) {
+    } else if (step === 3 && hasEducation) {
       const entry = {
         ...education,
         school: education.school.trim(),
@@ -187,7 +202,7 @@ function OnboardingSteps() {
           ...profile.educations.filter((item) => item.id !== entry.id),
         ],
       });
-    } else if (step === 3) {
+    } else if (step === 4) {
       const link =
         githubLink.trim() ||
         (connection ? `github.com/${connection.login}` : "");
@@ -198,9 +213,34 @@ function OnboardingSteps() {
           ? { location: connection.location }
           : {}),
       });
-    } else if (step === 4) {
+    } else if (step === 5) {
       saveProfile({ skills });
     }
+  };
+
+  /** The checked CV: fills what is empty, then on to the goal. */
+  const applyCv = (cv: CvImport) => {
+    const { profile: merged } = mergeImport(profile, cv, newId);
+    saveProfile(merged);
+    // A big change: saved now, not after the usual pause.
+    void flushSaves();
+    setFullName(merged.fullName);
+    setLocation(merged.location);
+    setHeadline(merged.headline);
+    setPhone(merged.phone);
+    setLinkedin(merged.links.linkedin ?? "");
+    setGithubLink(merged.links.github ?? "");
+    if (merged.educations[0]) setEducation(merged.educations[0]);
+    setSkills(merged.skills);
+    if (!role.trim()) setRole(guessRole(cv));
+    const counts = importCounts(cv);
+    posthog.capture("cv_imported", {
+      where: "onboarding",
+      experiences: counts.experiences,
+      educations: counts.educations,
+      skills: counts.skills,
+    });
+    go(1);
   };
 
   const next = () => {
@@ -245,7 +285,7 @@ function OnboardingSteps() {
         id="main"
         className="mx-auto w-full max-w-3xl flex-1 px-5 pt-6 pb-16"
       >
-        <ol className="mb-8 grid grid-cols-5 gap-2" aria-label="Progress">
+        <ol className="mb-8 grid grid-cols-6 gap-2" aria-label="Progress">
           {STEPS.map((label, index) => (
             <li key={label} aria-current={index === step ? "step" : undefined}>
               <span
@@ -262,6 +302,20 @@ function OnboardingSteps() {
 
         <div className="rounded-4xl border border-line bg-surface p-6 shadow-float sm:p-10">
           {step === 0 ? (
+            <Step
+              heading={heading}
+              title="Start from your CV"
+              badge="Optional"
+              intro="Upload your CV and Launchpad fills in what it says. You check everything before it is used, and can skip this and do it later in Profile."
+            >
+              <CvImporter
+                applyLabel="Use these details"
+                skipLabel="Skip, I will fill it in"
+                onSkip={() => go(1)}
+                onApply={applyCv}
+              />
+            </Step>
+          ) : step === 1 ? (
             <Step
               heading={heading}
               title="What are you aiming for?"
@@ -318,7 +372,7 @@ function OnboardingSteps() {
                 </div>
               </fieldset>
               <Footer>
-                <span />
+                <BackButton onClick={back} />
                 <button
                   type="button"
                   className={btn.primary}
@@ -329,7 +383,7 @@ function OnboardingSteps() {
                 </button>
               </Footer>
             </Step>
-          ) : step === 1 ? (
+          ) : step === 2 ? (
             <Step
               heading={heading}
               title="About you"
@@ -384,7 +438,7 @@ function OnboardingSteps() {
                 </button>
               </Footer>
             </Step>
-          ) : step === 2 ? (
+          ) : step === 3 ? (
             <Step
               heading={heading}
               title="Your education"
@@ -443,7 +497,7 @@ function OnboardingSteps() {
                 </button>
               </Footer>
             </Step>
-          ) : step === 3 ? (
+          ) : step === 4 ? (
             <Step
               heading={heading}
               title="Connect GitHub"

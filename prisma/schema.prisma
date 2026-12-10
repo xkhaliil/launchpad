@@ -129,6 +129,10 @@ model User {
   /// page (visitors have no session to read it from).
   avatarUrl String? @map("avatar_url")
 
+  /// When the app last loaded this account's data (at most hourly), for the
+  /// admin panel's active users.
+  lastSeenAt DateTime? @map("last_seen_at")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -529,4 +533,27 @@ model AiKey {
 
   @@unique([userId, vendor])
   @@map("ai_keys")
+}
+
+enum AdminEventKind {
+  login_ok
+  login_failed
+  login_locked
+  logout
+}
+
+/// The admin panel's sign-in log (app/admin): every attempt, for the audit
+/// page and to slow down password guessing. The address is stored as a
+/// keyed hash, never as it is.
+model AdminEvent {
+  id        String         @id @default(uuid()) @db.Uuid
+  kind      AdminEventKind
+  email     String         @default("")
+  ipHash    String         @default("") @map("ip_hash")
+  userAgent String         @default("") @map("user_agent")
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  @@index([kind, createdAt])
+  @@index([ipHash, createdAt])
+  @@map("admin_events")
 }

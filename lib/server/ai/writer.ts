@@ -13,6 +13,7 @@ import {
   profileFacts,
 } from "@/lib/core/ai-facts";
 import {
+  CV_SYSTEM_PROMPT,
   JOB_AD_SYSTEM_PROMPT,
   LETTER_SYSTEM_PROMPT,
   letterMessage,
@@ -22,6 +23,7 @@ import {
   REPO_OUTPUT_FORMAT,
 } from "@/lib/core/ai-prompts";
 import { buildRepoMessage, REPO_SYSTEM_PROMPT } from "@/lib/core/github/prompt";
+import { type CvImport, cvFromText, groundImport } from "@/lib/core/cv-import";
 import type { Evidence, RepoDraft } from "@/lib/core/github/types";
 import type { Profile } from "@/lib/core/types";
 import type { LinkedinAiTexts } from "@/lib/state/types";
@@ -280,6 +282,193 @@ export function readJobAd(
       };
     },
     () => fallback,
+  );
+}
+
+/* ------------------------------------------------------------------ CVs --- */
+
+const maybe = z.string().nullable();
+
+/** What the AI is asked for (strict, for providers that enforce shapes). */
+const cvShape = z.object({
+  fullName: maybe,
+  headline: maybe,
+  email: maybe,
+  phone: maybe,
+  location: maybe,
+  links: z.object({ linkedin: maybe, github: maybe, website: maybe }),
+  summary: maybe,
+  experiences: z.array(
+    z.object({
+      title: z.string(),
+      company: z.string(),
+      location: maybe,
+      start: maybe,
+      end: maybe,
+      bullets: z.array(z.string()),
+    }),
+  ),
+  educations: z.array(
+    z.object({
+      school: z.string(),
+      degree: maybe,
+      field: maybe,
+      start: maybe,
+      end: maybe,
+      grade: maybe,
+    }),
+  ),
+  projects: z.array(
+    z.object({
+      name: z.string(),
+      description: maybe,
+      tech: z.array(z.string()),
+      url: maybe,
+      bullets: z.array(z.string()),
+    }),
+  ),
+  skills: z.array(z.string()),
+  languages: z.array(z.object({ name: z.string(), level: maybe })),
+  certifications: z.array(
+    z.object({ name: z.string(), issuer: maybe, date: maybe }),
+  ),
+});
+
+/** How the answer is read: forgiving, a missing part is simply empty. */
+const loose = z.string().nullish().catch(null);
+const words = z.array(z.string().catch("")).catch([]).default([]);
+const many = <T extends z.ZodType>(item: T) =>
+  z.array(item).catch([]).default([]);
+const cvAnswer = z.object({
+  fullName: loose,
+  headline: loose,
+  email: loose,
+  phone: loose,
+  location: loose,
+  links: z
+    .object({ linkedin: loose, github: loose, website: loose })
+    .partial()
+    .catch({})
+    .default({}),
+  summary: loose,
+  experiences: many(
+    z.object({
+      title: z.string().catch(""),
+      company: z.string().catch(""),
+      location: loose,
+      start: loose,
+      end: loose,
+      bullets: words,
+    }),
+  ),
+  educations: many(
+    z.object({
+      school: z.string().catch(""),
+      degree: loose,
+      field: loose,
+      start: loose,
+      end: loose,
+      grade: loose,
+    }),
+  ),
+  projects: many(
+    z.object({
+      name: z.string().catch(""),
+      description: loose,
+      tech: words,
+      url: loose,
+      bullets: words,
+    }),
+  ),
+  skills: words,
+  languages: many(z.object({ name: z.string().catch(""), level: loose })),
+  certifications: many(
+    z.object({ name: z.string().catch(""), issuer: loose, date: loose }),
+  ),
+});
+
+/**
+ * A CV's text sorted into profile fields. Everything is then checked
+ * against the text (groundImport): what the CV does not say is dropped.
+ * Without AI, the contact details, summary and skills are still read.
+ */
+export function readCv(
+  text: string,
+  providers: ChatProvider[],
+  observability?: AiObservabilityContext,
+): Promise<Drafted<CvImport>> {
+  return orTemplates(
+    "CV",
+    providers,
+    async () => {
+      const result = await chat(
+        {
+          system: CV_SYSTEM_PROMPT,
+          user: text.slice(0, 12_000),
+          size: "large",
+          shape: cvShape,
+          maxTokens: 3500,
+          timeoutMs: 75_000,
+          observability,
+        },
+        providers,
+      );
+      const answer = cvAnswer.parse(parseJsonObject(result.text));
+      const s = (value: string | null | undefined) => value ?? "";
+      const raw: CvImport = {
+        fullName: s(answer.fullName),
+        headline: s(answer.headline),
+        email: s(answer.email),
+        phone: s(answer.phone),
+        location: s(answer.location),
+        links: {
+          linkedin: s(answer.links.linkedin),
+          github: s(answer.links.github),
+          website: s(answer.links.website),
+        },
+        summary: s(answer.summary),
+        experiences: answer.experiences.map((item) => ({
+          title: item.title,
+          company: item.company,
+          location: s(item.location),
+          start: s(item.start),
+          // Not stated stays unknown; only "present" means current.
+          end: s(item.end),
+          bullets: item.bullets,
+        })),
+        educations: answer.educations.map((item) => ({
+          school: item.school,
+          degree: s(item.degree),
+          field: s(item.field),
+          start: s(item.start),
+          end: s(item.end),
+          grade: s(item.grade),
+        })),
+        projects: answer.projects.map((item) => ({
+          name: item.name,
+          description: s(item.description),
+          tech: item.tech,
+          ...(item.url
+            ? /github\.com/i.test(item.url)
+              ? { repoUrl: item.url }
+              : { liveUrl: item.url }
+            : {}),
+          bullets: item.bullets,
+        })),
+        skills: answer.skills,
+        languages: answer.languages.map((item) => ({
+          name: item.name,
+          level: s(item.level),
+        })),
+        certifications: answer.certifications.map((item) => ({
+          name: item.name,
+          issuer: s(item.issuer),
+          date: s(item.date),
+        })),
+      };
+      return { value: groundImport(raw, text), source: result.source };
+    },
+    () => cvFromText(text),
   );
 }
 

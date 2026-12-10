@@ -19,6 +19,8 @@ const eslintConfig = defineConfig([
     "generated/**",
     // MediaPipe's runtime, copied on install (scripts/copy-mediapipe.mjs).
     "public/mediapipe/**",
+    // PDF.js's worker, copied on install (scripts/copy-pdfjs.mjs).
+    "public/pdfjs/**",
   ]),
 ]);
 

@@ -108,6 +108,25 @@ if (
   notes.push("No AI keys: drafts come from templates.");
 }
 
+// The admin panel: all three or none.
+const admin = ["ADMIN_EMAIL", "ADMIN_PASSWORD_HASH", "ADMIN_SESSION_SECRET"];
+const adminSet = admin.filter((name) => env(name));
+if (adminSet.length === 0) {
+  notes.push("The admin panel is closed (no ADMIN_ variables).");
+} else if (adminSet.length < admin.length) {
+  warnings.push(
+    `The admin panel stays closed: ${admin.filter((name) => !env(name)).join(" and ")} missing.`,
+  );
+} else if (!env("ADMIN_PASSWORD_HASH").startsWith("scrypt:")) {
+  errors.push(
+    "ADMIN_PASSWORD_HASH must be a hash from npm run admin:hash, never the password itself.",
+  );
+} else if (Buffer.from(env("ADMIN_SESSION_SECRET"), "base64").length < 32) {
+  warnings.push(
+    "ADMIN_SESSION_SECRET must be 32 random bytes in base64: the admin panel stays closed.",
+  );
+}
+
 if (/your_posthog/.test(env("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN"))) {
   warnings.push(
     "NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is still the placeholder from .env.example.",

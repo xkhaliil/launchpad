@@ -14,6 +14,7 @@ import type {
 import { profileCompleteness } from "@/lib/state/selectors";
 import { ask } from "@/lib/state/questions";
 import { newId, updateProfile, useAppState } from "@/lib/state/store";
+import { ImportCvButton } from "../cv-import-dialog";
 import { ScreenMotion } from "../motion";
 import {
   HeadlineField,
@@ -432,6 +433,7 @@ export function ProfileScreen() {
         title="Profile"
         stat={`${profileCompleteness(profile)}%`}
         statLabel="complete"
+        actions={<ImportCvButton />}
       >
         Your CV, letters, LinkedIn text and website are all built from this.
         Changes save as you type.

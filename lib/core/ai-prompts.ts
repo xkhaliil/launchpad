@@ -34,6 +34,32 @@ No clichés ("passionate", "hard-working", "team player", "results-driven", "gur
 
 export const JOB_AD_SYSTEM_PROMPT = `You read job ads. Reply with one JSON object only: {"company": string or null, "title": string or null}. "company" is the hiring company's name and "title" the job title, both exactly as the ad states them. Use null for anything the ad does not state.`;
 
+/**
+ * Reading a CV into profile fields (lib/server/ai/writer.ts, readCv). The
+ * answer is checked against the CV afterwards (lib/core/cv-import.ts):
+ * anything not in it is dropped.
+ */
+export const CV_SYSTEM_PROMPT = `You read CVs and copy their content into fields. You never add, guess, improve or translate anything: every value is copied from the CV as it is written.
+
+Reply with one JSON object only:
+{"fullName": string|null, "headline": string|null, "email": string|null, "phone": string|null, "location": string|null,
+ "links": {"linkedin": string|null, "github": string|null, "website": string|null},
+ "summary": string|null,
+ "experiences": [{"title": string, "company": string, "location": string|null, "start": string|null, "end": string|null, "bullets": string[]}],
+ "educations": [{"school": string, "degree": string|null, "field": string|null, "start": string|null, "end": string|null, "grade": string|null}],
+ "projects": [{"name": string, "description": string|null, "tech": string[], "url": string|null, "bullets": string[]}],
+ "skills": string[],
+ "languages": [{"name": string, "level": string|null}],
+ "certifications": [{"name": string, "issuer": string|null, "date": string|null}]}
+
+Rules:
+- Use null or [] for anything the CV does not state.
+- "headline" is the short title under the name (for example "Backend developer"), only if the CV has one.
+- "experiences" are jobs, internships and working student roles, newest first. "bullets" are the lines describing each one, copied word for word without the bullet symbol.
+- Dates: "YYYY-MM" when the month is given, "YYYY" when only the year is. "end" is "present" for a current role or study.
+- "skills": each technology or skill named in the CV, one per item, spelled as in the CV.
+- Keep the CV's language.`;
+
 /** Appended to gitms's repo prompt: the answer's shape. */
 export const REPO_OUTPUT_FORMAT = `# Output
 
