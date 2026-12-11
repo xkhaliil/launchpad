@@ -61,4 +61,15 @@ describe("improveBullet", () => {
       `Graded assignments ${RESULT_PLACEHOLDER}`,
     );
   });
+
+  it("never suggests the same bullet back", () => {
+    // Opens with a verb the list lacks, and has a result: nothing to do.
+    expect(
+      improveBullet(
+        "Stood up an admin dashboard managing 1,200+ registered users, reducing manual administration tasks by 80%",
+      ),
+    ).toBe(null);
+    // No verb to move to the front, but a result: no rule can change it.
+    expect(improveBullet("Team of 4 shipping weekly releases.")).toBe(null);
+  });
 });

@@ -333,10 +333,19 @@ export function pendingSuggestions(
     evaluation(state).areas.map((area) => [area.id, area.max - area.points]),
   );
   const order = (item: Suggestion) => gain.get(item.areas[0]) ?? 0;
-  return list
-    .map((item, index) => ({ item, index }))
-    .sort((a, b) => order(b.item) - order(a.item) || a.index - b.index)
-    .map(({ item }) => item);
+  return (
+    list
+      // A suggestion that repeats what is there could only be skipped. Not
+      // repo proposals: their topics and README can change on their own.
+      .filter(
+        (item) =>
+          item.target.kind === "repo" ||
+          item.before?.trim() !== item.after.trim(),
+      )
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) => order(b.item) - order(a.item) || a.index - b.index)
+      .map(({ item }) => item)
+  );
 }
 
 /** Text still holding a placeholder cannot be accepted yet. */

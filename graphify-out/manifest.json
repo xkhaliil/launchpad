@@ -366,9 +366,9 @@
     "semantic_hash": ""
   },
   "lib/core/ats.ts": {
-    "mtime": 1796896786.869004,
-    "seen": 1796977483.3672676,
-    "ast_hash": "74788923626ea0688cb6703f92cf1d4f",
+    "mtime": 1796979216.4587197,
+    "seen": 1796979387.3818104,
+    "ast_hash": "b5034f65cd6b15aa34754e4152a245a6",
     "semantic_hash": ""
   },
   "lib/core/consistency.ts": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "lib/core/core.test.ts": {
-    "mtime": 1796723774.258716,
-    "seen": 1796724409.6117036,
-    "ast_hash": "88a051fb5f5057b3dac9abb8e58f9e7d",
+    "mtime": 1796979237.7935593,
+    "seen": 1796979387.38219,
+    "ast_hash": "61684e18b580bb861e86f3e7a41f28a8",
     "semantic_hash": ""
   },
   "lib/core/cover-letter.ts": {
@@ -492,15 +492,15 @@
     "semantic_hash": ""
   },
   "lib/core/rewrite.test.ts": {
-    "mtime": 1794993688.3140287,
-    "seen": 1794996305.3066742,
-    "ast_hash": "d6fc87a071f70bb582d7763a04f224ab",
+    "mtime": 1796979238.3891432,
+    "seen": 1796979387.3843904,
+    "ast_hash": "86bea648f571f849da53f6e918cf7363",
     "semantic_hash": ""
   },
   "lib/core/rewrite.ts": {
-    "mtime": 1794992982.7544744,
-    "seen": 1794996305.306676,
-    "ast_hash": "a706dade76422229d931c89eef6dac43",
+    "mtime": 1796979203.9195578,
+    "seen": 1796979387.3843927,
+    "ast_hash": "798ab31195de86f48564e1a593e5799c",
     "semantic_hash": ""
   },
   "components/app/markdown.tsx": {
@@ -774,9 +774,9 @@
     "semantic_hash": ""
   },
   "lib/state/suggestions.ts": {
-    "mtime": 1796897069.4595847,
-    "seen": 1796977483.375908,
-    "ast_hash": "b59ec4f42ce5d16b856009f25fea9465",
+    "mtime": 1796979254.607275,
+    "seen": 1796979387.3944554,
+    "ast_hash": "5461e9868bf71c851d1b38961ff779ef",
     "semantic_hash": ""
   },
   "lib/state/types.ts": {

@@ -106,6 +106,14 @@ describe("checkCv", () => {
   it("recognises verbs and results", () => {
     expect(startsWithActionVerb("  Shipped a release")).toBe(true);
     expect(startsWithActionVerb("Team work on X")).toBe(false);
+    // Past tenses the list lacks: irregular, and any regular "-ed" verb.
+    expect(startsWithActionVerb("Stood up an admin dashboard")).toBe(true);
+    expect(startsWithActionVerb("Spearheaded the migration")).toBe(true);
+    expect(startsWithActionVerb("Oversaw two interns")).toBe(true);
+    // Self-descriptions and vague openers still count as no verb.
+    expect(startsWithActionVerb("Experienced in Python")).toBe(false);
+    expect(startsWithActionVerb("Worked on the billing API")).toBe(false);
+    expect(startsWithActionVerb("Helped with grading")).toBe(false);
     expect(hasResult("Saved 3 hours")).toBe(true);
     expect(hasResult("Saved hours")).toBe(false);
   });

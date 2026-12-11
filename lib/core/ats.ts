@@ -248,9 +248,85 @@ function firstWord(text: string): string {
   );
 }
 
+/** Irregular past tenses a bullet can open with ("Stood up a dashboard"). */
+const IRREGULAR_PAST = new Set([
+  "began",
+  "bought",
+  "brought",
+  "chose",
+  "did",
+  "drew",
+  "fed",
+  "found",
+  "gave",
+  "got",
+  "held",
+  "kept",
+  "made",
+  "met",
+  "oversaw",
+  "put",
+  "rode",
+  "saw",
+  "set",
+  "shot",
+  "sold",
+  "sent",
+  "spoke",
+  "spent",
+  "split",
+  "spun",
+  "stood",
+  "struck",
+  "took",
+  "told",
+  "thought",
+  "undertook",
+  "underwent",
+  "understood",
+  "withdrew",
+]);
+
+/**
+ * Words ending in "-ed" that describe the person, not what they did
+ * ("Experienced in…", "Motivated…"), vague openers the rewrite replaces
+ * ("Worked on…", "Helped with…"), or no verb at all.
+ */
+const NOT_ACTIONS = new Set([
+  "advanced",
+  "assisted",
+  "based",
+  "detailed",
+  "dedicated",
+  "embedded",
+  "experienced",
+  "helped",
+  "hundred",
+  "interested",
+  "involved",
+  "limited",
+  "motivated",
+  "participated",
+  "related",
+  "skilled",
+  "speed",
+  "talented",
+  "tasked",
+  "varied",
+  "worked",
+]);
+
+/**
+ * Whether a bullet opens with a past-tense verb: one from the list, an
+ * irregular past ("stood", "oversaw"), or any regular "-ed" verb
+ * ("Spearheaded", "Authored"), so real CVs are not marked down for verbs
+ * the list happens to lack.
+ */
 export function startsWithActionVerb(bullet: string): boolean {
   const first = firstWord(bullet);
-  return !!first && ACTION_VERBS.has(first);
+  if (!first) return false;
+  if (ACTION_VERBS.has(first) || IRREGULAR_PAST.has(first)) return true;
+  return first.length >= 5 && first.endsWith("ed") && !NOT_ACTIONS.has(first);
 }
 
 /** A result is anything measurable: a number, a percentage, a duration. */

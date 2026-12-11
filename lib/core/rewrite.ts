@@ -72,14 +72,16 @@ export function withActionVerb(bullet: string): string | null {
 
 /**
  * The suggested version of a bullet, or null when it already starts with a
- * verb and has a result.
+ * verb and has a result, or when no rule can change it (a suggestion that
+ * repeats the bullet could only be skipped).
  */
 export function improveBullet(bullet: string): string | null {
   const verb = startsWithActionVerb(bullet);
   const result = hasResult(bullet);
   if (verb && result) return null;
-  let text = bullet.trim().replace(/\.$/, "");
+  const original = bullet.trim().replace(/\.$/, "");
+  let text = original;
   if (!verb) text = withActionVerb(text) ?? text;
   if (!result) text = `${text} ${RESULT_PLACEHOLDER}`;
-  return text;
+  return text === original ? null : text;
 }
