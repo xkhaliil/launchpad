@@ -41,6 +41,7 @@ import { Notices, StateGate, SyncIndicator } from "./sync";
 import { signOutSafely } from "@/lib/supabase/sign-out";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "../avatar";
+import { ThemeMenuItem, ThemeToggle } from "../theme-toggle";
 
 const EASE = "ease-[cubic-bezier(0.22,1,0.36,1)]";
 const focusRing =
@@ -439,7 +440,7 @@ function ReviewButton() {
       Review
       <span
         className={`grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs tabular-nums ${
-          count > 0 ? "bg-accent text-surface" : "bg-white/10 text-paper/70"
+          count > 0 ? "bg-accent text-surface" : "bg-paper/15 text-paper/70"
         }`}
       >
         {count}
@@ -495,6 +496,7 @@ function TopBar({
           <AiSwitcher />
           <Readiness metrics={metrics} />
           <ReviewButton />
+          <ThemeToggle className="hidden text-ink/70 hover:bg-ink/5 hover:text-ink sm:grid" />
 
           <button
             type="button"
@@ -761,6 +763,12 @@ function MoreSheet({
                   </Link>
                 </li>
               ) : null}
+              <li className="border-b border-line">
+                <ThemeMenuItem
+                  className={`flex min-h-13 w-full items-center gap-3 px-4 text-left text-[15px] [&>svg]:text-ink/50 ${focusRing}`}
+                  iconClassName="size-5"
+                />
+              </li>
               <li className="border-b border-line">
                 <Link
                   href="/"

@@ -216,7 +216,10 @@ export function HeroArt() {
         style={{ left: `${PROFILE.x}%`, top: `${PROFILE.y}%` }}
       >
         <div data-hero="parallax" data-depth={0.5}>
-          <div className="rounded-2xl bg-ink p-4 text-paper shadow-float">
+          <div
+            data-theme="light"
+            className="rounded-2xl bg-ink p-4 text-paper shadow-float"
+          >
             <p className="font-mono text-[9px] tracking-[0.14em] text-paper/60 uppercase">
               Your profile
             </p>

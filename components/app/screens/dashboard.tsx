@@ -593,7 +593,7 @@ function Tile({
 
 /** A frame that sits centred in a tile's preview and stops growing at 17rem. */
 const previewFrame =
-  "absolute top-4 left-1/2 w-[min(calc(100%-2rem),17rem)] -translate-x-1/2 overflow-hidden rounded-xl bg-white shadow-lift";
+  "absolute top-4 left-1/2 w-[min(calc(100%-2rem),17rem)] -translate-x-1/2 overflow-hidden rounded-xl bg-surface shadow-lift";
 
 function CvTile() {
   const { profile } = useAppState();
@@ -655,7 +655,7 @@ function LinkedinTile() {
           label=""
         />
         <div className="relative px-3 pt-6 pb-3">
-          <span className="absolute -top-5 left-3 grid size-10 place-items-center overflow-hidden rounded-full border-2 border-white bg-ink text-[11px] font-medium text-paper">
+          <span className="absolute -top-5 left-3 grid size-10 place-items-center overflow-hidden rounded-full border-2 border-surface bg-ink text-[11px] font-medium text-paper">
             {account.avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- a tiny preview of the student's own picture
               <img
@@ -707,7 +707,9 @@ function GithubTile() {
           ? "Not connected"
           : !scanned
             ? "Not checked yet"
-            : `${audit.averageScore} average health · ${toImprove ? `${toImprove} to improve` : `${total} repos`}`
+            : toImprove
+              ? `${toImprove} ${toImprove === 1 ? "repo" : "repos"} to improve`
+              : `${total} ${total === 1 ? "repo" : "repos"} checked`
       }
       tone={
         !connected || !scanned

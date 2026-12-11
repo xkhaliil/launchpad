@@ -37,7 +37,7 @@ export default async function Page({ params }: Props) {
   const portfolio = await publicPortfolio(slug);
   if (!portfolio) notFound();
   return (
-    <main id="main" className="min-h-screen">
+    <main id="main" data-theme="light" className="min-h-screen bg-paper">
       <Site
         template={portfolio.template}
         data={portfolio.data}

@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { EASE, MenuButton } from "@/components/menu-button";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { APP_NAME } from "@/lib/site";
 import { type ContentItem, modules, principles, steps } from "./content";
 import { container, Logo } from "./ui";
@@ -254,6 +255,7 @@ export function SiteHeader({
         </nav>
 
         <div className="col-start-3 flex shrink-0 items-center gap-1 justify-self-end">
+          <ThemeToggle className="size-9 text-ink hover:bg-surface/60" />
           {account}
           <MenuButton
             ref={(node) => {
@@ -284,7 +286,8 @@ export function SiteHeader({
           >
             <nav
               aria-label="Menu"
-              className={`max-h-[calc(100dvh-5.5rem)] origin-top overflow-y-auto rounded-4xl bg-ink p-3 text-paper shadow-float transition-[opacity,scale,translate] duration-500 ${EASE} starting:-translate-y-3 starting:scale-[0.96] starting:opacity-0`}
+              data-theme="light"
+              className={`max-h-[calc(100dvh-5.5rem)] origin-top overflow-y-auto rounded-4xl bg-ink p-3 text-paper shadow-float transition-[opacity,scale,translate] duration-500 dark:ring-1 dark:ring-white/10 ${EASE} starting:-translate-y-3 starting:scale-[0.96] starting:opacity-0`}
             >
               <ul>
                 {menus.map((menu, index) => (

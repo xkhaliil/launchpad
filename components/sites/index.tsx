@@ -39,5 +39,10 @@ export function Site({
   ...props
 }: SiteProps & { template: WebsiteTemplate }) {
   const Template = SITE_TEMPLATES[template] ?? EditorialSite;
-  return <Template {...props} />;
+  // A student's website looks the same whatever theme the viewer uses.
+  return (
+    <div data-theme="light" className="contents">
+      <Template {...props} />
+    </div>
+  );
 }

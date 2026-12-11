@@ -40,7 +40,10 @@ function Facts() {
   return (
     <ul data-deal className="mt-14 grid gap-5 sm:mt-20 md:grid-cols-3">
       {/* 1 profile: one point, rings spreading out from it. */}
-      <li className={`${card} bg-ink text-paper`}>
+      <li
+        data-theme="light"
+        className={`${card} bg-ink text-paper dark:ring-1 dark:ring-white/10`}
+      >
         <svg
           aria-hidden
           viewBox="0 0 320 320"
@@ -64,7 +67,11 @@ function Facts() {
       </li>
 
       {/* 8 modules: one tile per module. */}
-      <li data-meter className={`${card} bg-accent text-surface`}>
+      <li
+        data-meter
+        data-theme="light"
+        className={`${card} bg-accent text-surface`}
+      >
         <div aria-hidden className="absolute inset-0 -z-10 bg-texture" />
         <div
           aria-hidden

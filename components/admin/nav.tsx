@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { APP_NAME } from "@/lib/site";
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
@@ -114,18 +115,28 @@ export function AdminFrame({
 
   return (
     <div className="flex min-h-dvh flex-col bg-paper lg:flex-row">
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-ink text-paper lg:flex">
+      {/* Dark in both modes: it keeps its light-mode tokens. */}
+      <aside
+        data-theme="light"
+        className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-ink text-paper lg:flex"
+      >
         <div className="flex h-16 items-center px-5">{brand}</div>
         <nav aria-label="Admin" className="flex-1 px-3 py-2">
           <Nav variant="side" />
         </nav>
-        <div className="border-t border-paper/10 p-3">{account}</div>
+        <div className="flex items-center gap-1 border-t border-paper/10 p-3">
+          <div className="min-w-0 flex-1">{account}</div>
+          <ThemeToggle className="text-paper/70 hover:bg-paper/10 hover:text-paper" />
+        </div>
       </aside>
 
       <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur lg:hidden">
         <div className="flex h-14 items-center justify-between gap-3 px-5">
           {brand}
-          <div className="min-w-0">{account}</div>
+          <div className="flex min-w-0 items-center gap-1">
+            <ThemeToggle className="text-ink/70 hover:bg-ink/5 hover:text-ink" />
+            {account}
+          </div>
         </div>
         <nav
           aria-label="Admin"

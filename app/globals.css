@@ -34,6 +34,66 @@
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
+/* `dark:` for the rare part the tokens below cannot cover. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Dark mode (lib/theme.ts sets data-theme on <html>): the same tokens,
+ * warm and dark. Every component follows without changes. Ink is light
+ * here and paper dark, so ink buttons turn light: the strongest contrast.
+ */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #12100d;
+  --color-surface: #1b1815;
+  --color-ink: #f3ede4;
+  --color-ink-muted: #a89e92;
+  --color-line: #2f2923;
+  --color-sand: #1f1b17;
+
+  --color-accent: #f07c42;
+  --color-accent-strong: #ffad82;
+  --color-accent-soft: #3a2316;
+
+  --color-success: #52cf93;
+  --color-success-soft: #13291f;
+  --color-danger: #ff6f61;
+
+  --color-glow-1: #3a1d0e;
+  --color-glow-2: #2b200f;
+  --color-glow-3: #33171f;
+
+  --shadow-float: 0 40px 90px -40px rgb(0 0 0 / 0.75);
+  --shadow-lift: 0 18px 40px -24px rgb(0 0 0 / 0.7);
+  --shadow-pill:
+    0 12px 32px -14px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+/*
+ * Parts that keep their light-mode look in both modes: panels that are
+ * dark by design (the landing's dark and orange sheets, the admin
+ * sidebar) and paper (a CV, a website preview).
+ */
+[data-theme="light"] {
+  color-scheme: light;
+  --color-paper: #fdfaf5;
+  --color-surface: #ffffff;
+  --color-ink: #1a1613;
+  --color-ink-muted: #5f574f;
+  --color-line: #ebe4d8;
+  --color-sand: #f4eee4;
+  --color-accent: #c2410c;
+  --color-accent-strong: #9a3412;
+  --color-accent-soft: #ffedd8;
+  --color-success: #177a4f;
+  --color-success-soft: #e4f5ec;
+  --color-danger: #b42318;
+  --color-glow-1: #ffcfa3;
+  --color-glow-2: #ffe6ad;
+  --color-glow-3: #ffd3dc;
+}
+
 :root {
   /* Seamless fabric tile: dark ink with a transparent weave. Size = the file. */
   --texture: url("/textures/canvas.webp");
@@ -50,6 +110,8 @@
 
 html {
   color-scheme: light;
+  /* Switching themes fades instead of flashing. */
+  transition: background-color 0.2s ease;
   /* Only two weights of the typeface are bundled (400 and 500). Never let the
      browser fake a bold or an italic from them. */
   font-synthesis: none;

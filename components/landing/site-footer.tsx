@@ -59,7 +59,10 @@ function MarqueeGroup({ hidden }: { hidden?: boolean }) {
  */
 export function SiteFooter() {
   return (
-    <footer className={`${sheet} mb-2 overflow-clip bg-ink text-paper sm:mb-4`}>
+    <footer
+      data-theme="light"
+      className={`${sheet} mb-2 overflow-clip bg-ink text-paper sm:mb-4 dark:ring-1 dark:ring-white/10`}
+    >
       {/* Two identical groups side by side; the track moves by one group's
           width and loops. Only the first is read by assistive tech. */}
       <div

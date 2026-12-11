@@ -207,7 +207,7 @@ export function WebsiteScreen() {
               aria-checked={website.colour === colour}
               aria-label={`Colour ${colour}`}
               onClick={() => setWebsite({ colour })}
-              className={`size-7 rounded-full ring-offset-2 ring-offset-paper ${website.colour === colour ? "ring-2 ring-ink" : ""}`}
+              className={`size-7 rounded-full ring-offset-2 ring-offset-paper ${website.colour === colour ? "ring-2 ring-ink" : "ring-1 ring-ink/15"}`}
               style={{ background: colour }}
             />
           ))}

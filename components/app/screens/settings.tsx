@@ -16,6 +16,7 @@ import { Badge, btn, listClass, PageHeader } from "../ui";
 import { AiSettingsSection } from "../ai-settings";
 import { SignInMethods } from "../sign-in-methods";
 import { UpgradeButton } from "../upgrade";
+import { ThemeChoices } from "../../theme-toggle";
 
 function Section({
   id,
@@ -273,6 +274,14 @@ export function SettingsScreen() {
 
         <Section id="plan" title="Plan">
           <PlanSection />
+        </Section>
+
+        <Section id="appearance" title="Appearance">
+          <ThemeChoices />
+          <p className="mt-3 text-sm text-ink-muted">
+            Kept on this device. The CV and website previews stay as they print
+            and publish.
+          </p>
         </Section>
 
         <Section id="data" title="Your data">

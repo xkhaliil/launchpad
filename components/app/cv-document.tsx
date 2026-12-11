@@ -194,6 +194,8 @@ export function CvDocument({
   return (
     <article
       aria-label="CV preview"
+      // Paper: the same in both themes, as it prints.
+      data-theme="light"
       className={`bg-white text-black ${compact ? "leading-[1.35]" : "leading-[1.45]"}`}
       style={
         {

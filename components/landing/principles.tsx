@@ -11,6 +11,7 @@ export function Principles() {
     <section
       id="principles"
       data-sheet
+      data-theme="light"
       className={`${sheet} relative isolate scroll-mt-20 overflow-clip bg-accent text-surface`}
     >
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">

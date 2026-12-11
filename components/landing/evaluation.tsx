@@ -28,7 +28,8 @@ export function Evaluation() {
   return (
     <section
       data-sheet
-      className={`${sheet} relative isolate overflow-clip bg-ink text-paper`}
+      data-theme="light"
+      className={`${sheet} relative isolate overflow-clip bg-ink text-paper dark:ring-1 dark:ring-white/10`}
     >
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
         <div

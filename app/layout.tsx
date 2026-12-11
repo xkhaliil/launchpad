@@ -3,6 +3,7 @@ import { Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import { ConsentBanner } from "@/components/consent-banner";
 import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE } from "@/lib/site";
+import { THEME_SCRIPT } from "@/lib/theme-script";
 import "./globals.css";
 
 // Nohemi by Rajesh Rajput. Only Regular and Medium are bundled (see
@@ -36,7 +37,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       data-scroll-behavior="smooth"
       className={`${nohemi.variable} ${geistMono.variable} h-full antialiased`}
+      // The theme script sets data-theme before React loads.
+      suppressHydrationWarning
     >
+      <head>
+        {/* Light or dark before the first paint, so nothing flashes. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       {/* Browser extensions (ColorZilla, Grammarly, password managers) add
           attributes to <body> before React loads; this ignores only those
           attribute differences on this one element. */}
