@@ -25,6 +25,10 @@ import {
   mergeImport,
 } from "@/lib/core/cv-import";
 import {
+  ONBOARDING_LENGTH,
+  type OnboardingVariant,
+} from "@/lib/core/experiments";
+import {
   DEGREES,
   FIELDS_OF_STUDY,
   KNOWN_SKILLS,
@@ -68,14 +72,25 @@ import { ConnectGithub } from "./github-connect";
  * the dashboard. Everything here can be changed later in Profile.
  */
 
-const STEPS = [
-  "Your CV",
-  "Your goal",
-  "About you",
-  "Education",
-  "GitHub",
-  "Skills",
-];
+type StepId = "cv" | "goal" | "about" | "education" | "github" | "skills";
+
+const STEP_LABELS: Record<StepId, string> = {
+  cv: "Your CV",
+  goal: "Your goal",
+  about: "About you",
+  education: "Education",
+  github: "GitHub",
+  skills: "Skills",
+};
+
+/**
+ * The steps each A/B variant shows (lib/core/experiments.ts): "short"
+ * leaves Education and GitHub for later, from the dashboard.
+ */
+const FLOWS: Record<OnboardingVariant, StepId[]> = {
+  control: ["cv", "goal", "about", "education", "github", "skills"],
+  short: ["cv", "goal", "about", "skills"],
+};
 
 const LEVELS: { id: ExperienceLevel; label: string; detail: string }[] = [
   { id: "student", label: "Final-year student", detail: "Graduating soon" },
@@ -126,8 +141,12 @@ function saveProfile(patch: Partial<Profile>) {
 
 function OnboardingSteps() {
   const router = useRouter();
-  const { profile, account, github } = useAppState();
+  const { profile, account, github, experiments } = useAppState();
+  // A copy saved before experiments existed has none: the control.
+  const variant: OnboardingVariant = experiments?.onboardingLength ?? "control";
+  const flow = FLOWS[variant];
   const [step, setStep] = useState(0);
+  const current = flow[Math.min(step, flow.length - 1)];
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
 
@@ -160,6 +179,16 @@ function OnboardingSteps() {
     heading.current?.focus();
   }, [step]);
 
+  // The variant goes with every event (when analytics is allowed), so
+  // PostHog can compare the two flows too.
+  useEffect(() => {
+    posthog.register({ [`$feature/${ONBOARDING_LENGTH.key}`]: variant });
+    posthog.capture("$feature_flag_called", {
+      $feature_flag: ONBOARDING_LENGTH.key,
+      $feature_flag_response: variant,
+    });
+  }, [variant]);
+
   const go = (to: number) => {
     moved.current = true;
     setStep(to);
@@ -174,9 +203,9 @@ function OnboardingSteps() {
 
   /** What each step keeps when it is left, forwards or back. */
   const save = () => {
-    if (step === 1) {
+    if (current === "goal") {
       saveProfile({ targetRole: role.trim(), experienceLevel: level });
-    } else if (step === 2) {
+    } else if (current === "about") {
       saveProfile({
         fullName: fullName.trim(),
         location: location.trim(),
@@ -188,7 +217,7 @@ function OnboardingSteps() {
           ...(linkedin.trim() ? { linkedin: linkedin.trim() } : {}),
         },
       });
-    } else if (step === 3 && hasEducation) {
+    } else if (current === "education" && hasEducation) {
       const entry = {
         ...education,
         school: education.school.trim(),
@@ -202,7 +231,7 @@ function OnboardingSteps() {
           ...profile.educations.filter((item) => item.id !== entry.id),
         ],
       });
-    } else if (step === 4) {
+    } else if (current === "github") {
       const link =
         githubLink.trim() ||
         (connection ? `github.com/${connection.login}` : "");
@@ -213,7 +242,7 @@ function OnboardingSteps() {
           ? { location: connection.location }
           : {}),
       });
-    } else if (step === 5) {
+    } else if (current === "skills") {
       saveProfile({ skills });
     }
   };
@@ -263,6 +292,7 @@ function OnboardingSteps() {
       skills: skills.length,
       education: hasEducation,
       github: connection !== null,
+      variant,
     });
     router.push("/dashboard");
   };
@@ -277,7 +307,7 @@ function OnboardingSteps() {
           {APP_NAME}
         </Link>
         <span className="text-sm text-ink-muted">
-          Step {step + 1} of {STEPS.length}
+          Step {step + 1} of {flow.length}
         </span>
       </header>
 
@@ -285,23 +315,26 @@ function OnboardingSteps() {
         id="main"
         className="mx-auto w-full max-w-3xl flex-1 px-5 pt-6 pb-16"
       >
-        <ol className="mb-8 grid grid-cols-6 gap-2" aria-label="Progress">
-          {STEPS.map((label, index) => (
-            <li key={label} aria-current={index === step ? "step" : undefined}>
+        <ol
+          className={`mb-8 grid gap-2 ${flow.length === 4 ? "grid-cols-4" : "grid-cols-6"}`}
+          aria-label="Progress"
+        >
+          {flow.map((id, index) => (
+            <li key={id} aria-current={index === step ? "step" : undefined}>
               <span
                 className={`block h-1 rounded-full transition-colors ${index <= step ? "bg-accent" : "bg-ink/10"}`}
               />
               <span
                 className={`mt-2 block truncate text-xs ${index === step ? "font-medium" : "text-ink-muted"}`}
               >
-                {label}
+                {STEP_LABELS[id]}
               </span>
             </li>
           ))}
         </ol>
 
         <div className="rounded-4xl border border-line bg-surface p-6 shadow-float sm:p-10">
-          {step === 0 ? (
+          {current === "cv" ? (
             <Step
               heading={heading}
               title="Start from your CV"
@@ -315,7 +348,7 @@ function OnboardingSteps() {
                 onApply={applyCv}
               />
             </Step>
-          ) : step === 1 ? (
+          ) : current === "goal" ? (
             <Step
               heading={heading}
               title="What are you aiming for?"
@@ -383,7 +416,7 @@ function OnboardingSteps() {
                 </button>
               </Footer>
             </Step>
-          ) : step === 2 ? (
+          ) : current === "about" ? (
             <Step
               heading={heading}
               title="About you"
@@ -438,7 +471,7 @@ function OnboardingSteps() {
                 </button>
               </Footer>
             </Step>
-          ) : step === 3 ? (
+          ) : current === "education" ? (
             <Step
               heading={heading}
               title="Your education"
@@ -497,7 +530,7 @@ function OnboardingSteps() {
                 </button>
               </Footer>
             </Step>
-          ) : step === 4 ? (
+          ) : current === "github" ? (
             <Step
               heading={heading}
               title="Connect GitHub"

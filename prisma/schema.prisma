@@ -557,3 +557,19 @@ model AdminEvent {
   @@index([ipHash, createdAt])
   @@map("admin_events")
 }
+
+/// How long the server took for each timed request, for the service level
+/// objectives on the admin System page (lib/core/slo.ts). No user id and no
+/// content: only the route, the duration and whether it worked. Rows older
+/// than 30 days are deleted (lib/server/timing.ts).
+model RequestMetric {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// One of SloRoute: "state.load", "state.save", "ai.draft".
+  route      String
+  durationMs Int      @map("duration_ms")
+  ok         Boolean
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([route, createdAt])
+  @@map("request_metrics")
+}

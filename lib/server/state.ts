@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { withoutBlankEntries } from "@/lib/core/entries";
+import { flagSetting, onboardingVariant } from "@/lib/core/experiments";
 import {
   DEFAULT_SCAN_SETTINGS,
   type RepoFileFacts,
@@ -268,6 +269,13 @@ export async function loadState(user: SessionUser): Promise<AppState> {
   return {
     ...base,
     onboarded: row.onboardingDone,
+    experiments: {
+      onboardingLength: onboardingVariant(
+        user.id,
+        row.createdAt,
+        flagSetting(process.env.EXPERIMENT_ONBOARDING_LENGTH),
+      ),
+    },
     account: { email: row.email, avatarUrl: user.avatarUrl ?? null },
     profile: toProfile(row.profile, row.email),
     sources: {

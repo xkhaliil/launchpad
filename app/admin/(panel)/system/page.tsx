@@ -10,8 +10,9 @@ import {
   Panel,
 } from "@/components/admin/ui";
 import { formatBytes } from "@/lib/core/admin-metrics";
+import { formatMs, SLO_WINDOW_DAYS } from "@/lib/core/slo";
 import { requireAdmin } from "@/lib/server/admin/auth";
-import { systemHealth } from "@/lib/server/admin/data";
+import { serviceLevels, systemHealth } from "@/lib/server/admin/data";
 
 export const metadata: Metadata = { title: "System" };
 
@@ -65,7 +66,7 @@ function Usage({ used, limit }: { used: number; limit: number }) {
 
 async function System() {
   await requireAdmin();
-  const health = await systemHealth();
+  const [health, levels] = await Promise.all([systemHealth(), serviceLevels()]);
   const now = new Date();
   const at = now.toLocaleTimeString("en-GB", {
     hour: "2-digit",
@@ -174,6 +175,112 @@ async function System() {
           )}
         </Panel>
       </div>
+
+      <Panel
+        title={`Service levels · last ${SLO_WINDOW_DAYS} days`}
+        id="system-slo"
+        action={
+          levels ? (
+            <Health ok={levels.every((item) => item.status !== "missing")}>
+              {levels.every((item) => item.status === "no data")
+                ? "No requests yet"
+                : levels.some((item) => item.status === "missing")
+                  ? `${levels.filter((item) => item.status === "missing").length} missed`
+                  : "All met"}
+            </Health>
+          ) : undefined
+        }
+      >
+        {levels ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[40rem] text-sm">
+              <caption className="sr-only">
+                Each objective against the last {SLO_WINDOW_DAYS} days
+              </caption>
+              <thead>
+                <tr className="border-b border-line text-left text-xs text-ink-muted">
+                  <th scope="col" className="py-2 pr-4 font-normal">
+                    Objective
+                  </th>
+                  <th scope="col" className="py-2 pr-4 text-right font-normal">
+                    Requests
+                  </th>
+                  <th scope="col" className="py-2 pr-4 text-right font-normal">
+                    p50
+                  </th>
+                  <th scope="col" className="py-2 pr-4 text-right font-normal">
+                    p95 / target
+                  </th>
+                  <th scope="col" className="py-2 pr-4 text-right font-normal">
+                    Success / target
+                  </th>
+                  <th scope="col" className="py-2 text-right font-normal">
+                    Error budget left
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {levels.map((item) => (
+                  <tr
+                    key={item.slo.route}
+                    className="border-b border-line last:border-0"
+                  >
+                    <th scope="row" className="py-3 pr-4 text-left font-normal">
+                      <span className="block font-medium">
+                        {item.slo.label}
+                      </span>
+                      <span className="block text-xs text-ink-muted">
+                        {item.slo.description}
+                      </span>
+                    </th>
+                    <td className="py-3 pr-4 text-right tabular-nums">
+                      {numberFormat.format(item.requests)}
+                    </td>
+                    <td className="py-3 pr-4 text-right tabular-nums">
+                      {formatMs(item.p50)}
+                    </td>
+                    <td
+                      className={`py-3 pr-4 text-right tabular-nums ${item.meetsLatency === false ? "font-medium text-danger" : ""}`}
+                    >
+                      {formatMs(item.p95)}
+                      <span className="text-ink-muted">
+                        {" "}
+                        / {formatMs(item.slo.p95Ms)}
+                      </span>
+                    </td>
+                    <td
+                      className={`py-3 pr-4 text-right tabular-nums ${item.meetsSuccess === false ? "font-medium text-danger" : ""}`}
+                    >
+                      {item.successRate === null
+                        ? "–"
+                        : `${item.successRate.toFixed(1)}%`}
+                      <span className="text-ink-muted">
+                        {" "}
+                        / {item.slo.successTarget}%
+                      </span>
+                    </td>
+                    <td className="py-3 text-right tabular-nums">
+                      {item.budgetLeft === null
+                        ? "–"
+                        : `${Math.round(item.budgetLeft)}%`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-3 text-xs text-ink-muted">
+              Timed on the server after each answer is sent; only server or AI
+              failures count against success. Errors themselves are tracked in
+              PostHog.
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm text-ink-muted">
+            The timings table is not ready: apply the request_metrics migration
+            (npm run db:deploy).
+          </p>
+        )}
+      </Panel>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel

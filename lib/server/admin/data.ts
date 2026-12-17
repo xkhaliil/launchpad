@@ -2,6 +2,14 @@ import type { Prisma } from "@/generated/prisma/client";
 import { bucketScores, fillDays } from "@/lib/core/admin-metrics";
 import { cleanTitle } from "@/lib/core/applications";
 import { PRO_PRICE } from "@/lib/core/plans";
+import {
+  compareArms,
+  flagSetting,
+  ONBOARDING_LENGTH,
+  type OnboardingVariant,
+  onboardingVariant,
+} from "@/lib/core/experiments";
+import { judge, SLO_WINDOW_DAYS, SLOS } from "@/lib/core/slo";
 import { db } from "@/lib/server/db";
 import { supabaseEnv } from "@/lib/supabase/env";
 
@@ -792,4 +800,106 @@ export async function systemHealth() {
       appUrl: process.env.NEXT_PUBLIC_APP_URL ?? null,
     },
   };
+}
+
+/* --------------------------------------------------------- experiments --- */
+
+type ArmCounts = {
+  users: number;
+  finished: number;
+  github: number;
+  degree: number;
+};
+
+/**
+ * The onboarding A/B test (lib/core/experiments.ts): each new account in
+ * its variant, the share that finished onboarding (the metric) and two
+ * guardrails the short flow could hurt (GitHub and degree, the steps it
+ * leaves out).
+ */
+export async function onboardingExperiment() {
+  const flag = flagSetting(process.env.EXPERIMENT_ONBOARDING_LENGTH);
+  const rows = await db().user.findMany({
+    where: { createdAt: { gte: new Date(ONBOARDING_LENGTH.startedAt) } },
+    select: {
+      id: true,
+      createdAt: true,
+      onboardingDone: true,
+      githubConnection: { select: { userId: true } },
+      profile: { select: { _count: { select: { educations: true } } } },
+    },
+  });
+
+  const arms: Record<OnboardingVariant, ArmCounts> = {
+    control: { users: 0, finished: 0, github: 0, degree: 0 },
+    short: { users: 0, finished: 0, github: 0, degree: 0 },
+  };
+  for (const row of rows) {
+    const arm = arms[onboardingVariant(row.id, row.createdAt, flag)];
+    arm.users += 1;
+    if (row.onboardingDone) arm.finished += 1;
+    if (row.githubConnection) arm.github += 1;
+    if ((row.profile?._count.educations ?? 0) > 0) arm.degree += 1;
+  }
+
+  const compare = (field: Exclude<keyof ArmCounts, "users">) =>
+    compareArms(
+      { users: arms.control.users, converted: arms.control[field] },
+      { users: arms.short.users, converted: arms.short[field] },
+    );
+
+  return {
+    flag,
+    arms,
+    metric: compare("finished"),
+    guardrails: { github: compare("github"), degree: compare("degree") },
+  };
+}
+
+/* ------------------------------------------------------ service levels --- */
+
+/**
+ * Each objective in lib/core/slo.ts against the last SLO_WINDOW_DAYS days.
+ * Null when the timings cannot be read (the request_metrics migration not
+ * applied yet).
+ */
+export async function serviceLevels(now = new Date()) {
+  const since = new Date(now.getTime() - SLO_WINDOW_DAYS * DAY);
+  try {
+    const rows = await db().$queryRaw<
+      {
+        route: string;
+        requests: number;
+        succeeded: number;
+        p50: number | null;
+        p95: number | null;
+      }[]
+    >`
+      SELECT route,
+             count(*)::int AS requests,
+             (count(*) FILTER (WHERE ok))::int AS succeeded,
+             percentile_disc(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50,
+             percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95
+      FROM request_metrics
+      WHERE created_at >= ${since}
+      GROUP BY route`;
+    return SLOS.map((slo) => {
+      const row = rows.find((item) => item.route === slo.route);
+      return {
+        slo,
+        ...judge(slo, {
+          requests: row?.requests ?? 0,
+          succeeded: row?.succeeded ?? 0,
+          p50: row?.p50 ?? null,
+          p95: row?.p95 ?? null,
+        }),
+      };
+    });
+  } catch (error) {
+    console.warn(
+      "Service levels unavailable",
+      error instanceof Error ? error.message : error,
+    );
+    return null;
+  }
 }

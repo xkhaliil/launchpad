@@ -1,5 +1,6 @@
 import type { AiSettings } from "@/lib/core/ai-vendors";
 import type { ConsistencyField } from "@/lib/core/consistency";
+import type { OnboardingVariant } from "@/lib/core/experiments";
 import type {
   PlannedCall,
   RepoProposal,
@@ -162,6 +163,11 @@ export type AppState = {
   };
   /** Readiness over time, oldest first. */
   history: { at: string; score: number }[];
+  /**
+   * The A/B variants this student is in (lib/core/experiments.ts). Set by
+   * the server from the account's id; never saved from the browser.
+   */
+  experiments: { onboardingLength: OnboardingVariant };
 };
 
 /**

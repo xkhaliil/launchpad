@@ -1,11 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { PostHog } from "posthog-node";
 
+/** What one generation used: for the evals' cost per request. */
+export type AiUsage = {
+  model: string;
+  provider: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  /** Seconds. */
+  latency: number;
+};
+
 export type AiObservabilityContext = {
   distinctId: string;
   traceId: string;
   // Launchpad generation tasks are one-shot requests, not multi-turn chats.
   sessionId: null;
+  /** Hears every generation's usage (the evals count tokens with it). */
+  onUsage?: (usage: AiUsage) => void;
+  /** False: nothing goes to PostHog (the evals are not students). */
+  capture?: boolean;
 };
 
 type ManualGeneration = {
@@ -74,6 +88,14 @@ export async function captureManualGeneration(
   generation: ManualGeneration,
 ) {
   if (!context) return;
+  context.onUsage?.({
+    model: generation.model,
+    provider: generation.provider,
+    inputTokens: generation.inputTokens,
+    outputTokens: generation.outputTokens,
+    latency: generation.latency,
+  });
+  if (context.capture === false) return;
   const posthog = getAiObservabilityClient();
   if (!posthog) return;
 

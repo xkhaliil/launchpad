@@ -2,11 +2,21 @@ import { after, NextResponse } from "next/server";
 import { currentUser } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
 import { loadState } from "@/lib/server/state";
+import { startTimer } from "@/lib/server/timing";
 
 const HOUR = 3_600_000;
 
 /** The signed-in student's data, for the app screens (lib/state/store.ts). */
 export async function GET() {
+  // Timed for the service level objectives (lib/core/slo.ts): only server
+  // errors count against it.
+  const timer = startTimer("state.load");
+  const response = await load();
+  timer.stop(response.status < 500);
+  return response;
+}
+
+async function load() {
   const user = await currentUser();
   if (!user) {
     return NextResponse.json({ error: "Not signed in." }, { status: 401 });

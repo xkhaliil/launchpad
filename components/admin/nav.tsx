@@ -3,6 +3,7 @@
 import {
   Activity,
   CreditCard,
+  FlaskConical,
   LayoutDashboard,
   type LucideIcon,
   Server,
@@ -19,6 +20,7 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/revenue", label: "Revenue", icon: CreditCard },
   { href: "/admin/activity", label: "Activity", icon: Activity },
+  { href: "/admin/experiments", label: "Experiments", icon: FlaskConical },
   { href: "/admin/system", label: "System", icon: Server },
 ];
 

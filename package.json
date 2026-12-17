@@ -15,6 +15,7 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "test": "vitest run",
+    "evals": "vitest run --config vitest.evals.config.ts",
     "postinstall": "prisma generate && node scripts/copy-mediapipe.mjs && node scripts/copy-pdfjs.mjs",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",

@@ -18,6 +18,7 @@ import {
 import { NotSignedIn, requireUser, type SessionUser } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
 import { loadState } from "@/lib/server/state";
+import { startTimer } from "@/lib/server/timing";
 import { profileHasContent } from "@/lib/state/selectors";
 import type { LinkedinAiTexts } from "@/lib/state/types";
 
@@ -32,21 +33,35 @@ export type AiResult<T> =
 /** Something the student can act on. */
 class AiProblem extends Error {}
 
+/**
+ * Runs one writing action, timed for the service level objectives
+ * (lib/core/slo.ts). Only the AI or the server failing counts against it:
+ * a signed-out student, a wrong input or a refused key of their own does not.
+ */
 async function run<T>(
   work: (user: SessionUser) => Promise<T>,
 ): Promise<AiResult<T>> {
+  const timer = startTimer("ai.draft");
   try {
-    return { ok: true, value: await work(await requireUser()) };
+    const value = await work(await requireUser());
+    timer.stop(true);
+    return { ok: true, value };
   } catch (error) {
     if (error instanceof NotSignedIn) {
+      timer.stop(true);
       return { ok: false, error: "You are signed out.", signedOut: true };
     }
-    if (error instanceof AiProblem) return { ok: false, error: error.message };
+    if (error instanceof AiProblem) {
+      timer.stop(true);
+      return { ok: false, error: error.message };
+    }
     if (error instanceof ZodError) {
+      timer.stop(true);
       return { ok: false, error: "That text is too short or too long." };
     }
     if (error instanceof AiUnavailable) {
       console.warn("AI unavailable", error.message);
+      timer.stop(error.keyRefused);
       return {
         ok: false,
         error: error.keyRefused
@@ -55,6 +70,7 @@ async function run<T>(
       };
     }
     console.error("AI action failed", error);
+    timer.stop(false);
     return { ok: false, error: "Something went wrong. Try again." };
   }
 }

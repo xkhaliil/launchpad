@@ -1,0 +1,562 @@
+{
+  "ranAt": "2026-12-17T08:41:34.792Z",
+  "passed": 15,
+  "total": 15,
+  "passRate": 1,
+  "target": 0.8,
+  "byTask": {
+    "job-ad": {
+      "passed": 6,
+      "total": 6,
+      "averageCostUsd": 0.000051290000000000005,
+      "averageTokens": 257
+    },
+    "letter": {
+      "passed": 5,
+      "total": 5,
+      "averageCostUsd": 0.000593402,
+      "averageTokens": 1305.8
+    },
+    "linkedin": {
+      "passed": 4,
+      "total": 4,
+      "averageCostUsd": 0.0005513549999999999,
+      "averageTokens": 1150
+    }
+  },
+  "averageCostUsd": 0.00036534466666666667,
+  "latencySeconds": {
+    "p50": 0.976752999999997,
+    "p95": 2.238116600000001
+  },
+  "sources": ["Groq · openai/gpt-oss-20b", "Groq · openai/gpt-oss-120b"],
+  "cases": [
+    {
+      "id": "job-1",
+      "task": "job-ad",
+      "about": "A plain ad: company and title in the first sentence",
+      "pass": true,
+      "checks": [
+        {
+          "name": "read by the AI",
+          "pass": true
+        },
+        {
+          "name": "company",
+          "pass": true,
+          "detail": "Helio Payments (expected Helio Payments)"
+        },
+        {
+          "name": "title",
+          "pass": true,
+          "detail": "Junior Backend Engineer (expected Junior Backend Engineer)"
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-20b",
+      "calls": 1,
+      "inputTokens": 214,
+      "outputTokens": 45,
+      "seconds": 0.5645585000000001,
+      "costUsd": 0.00005258,
+      "output": "{\"company\":\"Helio Payments\",\"title\":\"Junior Backend Engineer\"}"
+    },
+    {
+      "id": "job-2",
+      "task": "job-ad",
+      "about": "The title on its own line; other company names nearby",
+      "pass": true,
+      "checks": [
+        {
+          "name": "read by the AI",
+          "pass": true
+        },
+        {
+          "name": "company",
+          "pass": true,
+          "detail": "Kestrel Health (expected Kestrel Health)"
+        },
+        {
+          "name": "title",
+          "pass": true,
+          "detail": "Frontend Developer (React) (expected Frontend Developer (React))"
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-20b",
+      "calls": 1,
+      "inputTokens": 241,
+      "outputTokens": 46,
+      "seconds": 0.2894904000000006,
+      "costUsd": 0.00005753,
+      "output": "{\"company\":\"Kestrel Health\",\"title\":\"Frontend Developer (React)\"}"
+    },
+    {
+      "id": "job-3",
+      "task": "job-ad",
+      "about": "Title first, then a dash and the company",
+      "pass": true,
+      "checks": [
+        {
+          "name": "read by the AI",
+          "pass": true
+        },
+        {
+          "name": "company",
+          "pass": true,
+          "detail": "Northwind Robotics (expected Northwind Robotics)"
+        },
+        {
+          "name": "title",
+          "pass": true,
+          "detail": "Graduate Software Engineer (expected Graduate Software Engineer)"
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-20b",
+      "calls": 1,
+      "inputTokens": 218,
+      "outputTokens": 40,
+      "seconds": 0.23636750000000029,
+      "costUsd": 0.00005146,
+      "output": "{\"company\":\"Northwind Robotics\",\"title\":\"Graduate Software Engineer\"}"
+    },
+    {
+      "id": "job-4",
+      "task": "job-ad",
+      "about": "A recruiter's ad: the employer is not named, so no company",
+      "pass": true,
+      "checks": [
+        {
+          "name": "read by the AI",
+          "pass": true
+        },
+        {
+          "name": "company",
+          "pass": true,
+          "detail": "[ADD: company] (expected [ADD: company])"
+        },
+        {
+          "name": "title",
+          "pass": true,
+          "detail": "Data Analyst (expected Data Analyst)"
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-20b",
+      "calls": 1,
+      "inputTokens": 213,
+      "outputTokens": 34,
+      "seconds": 0.3115426999999982,
+      "costUsd": 0.000048450000000000005,
+      "output": "{\"company\":\"[ADD: company]\",\"title\":\"Data Analyst\"}"
+    },
+    {
+      "id": "job-5",
+      "task": "job-ad",
+      "about": "Partner companies must not be taken for the employer",
+      "pass": true,
+      "checks": [
+        {
+          "name": "read by the AI",
+          "pass": true
+        },
+        {
+          "name": "company",
+          "pass": true,
+          "detail": "Cloudberry (expected Cloudberry)"
+        },
+        {
+          "name": "title",
+          "pass": true,
+          "detail": "Junior DevOps Engineer (expected Junior DevOps Engineer)"
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-20b",
+      "calls": 1,
+      "inputTokens": 216,
+      "outputTokens": 41,
+      "seconds": 0.4709313000000038,
+      "costUsd": 0.00005148,
+      "output": "{\"company\":\"Cloudberry\",\"title\":\"Junior DevOps Engineer\"}"
+    },
+    {
+      "id": "job-6",
+      "task": "job-ad",
+      "about": "A form-like ad with labels in capitals",
+      "pass": true,
+      "checks": [
+        {
+          "name": "read by the AI",
+          "pass": true
+        },
+        {
+          "name": "company",
+          "pass": true,
+          "detail": "Lumen Analytics (expected Lumen Analytics)"
+        },
+        {
+          "name": "title",
+          "pass": true,
+          "detail": "Backend Developer (Go) (expected Backend Developer (Go))"
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-20b",
+      "calls": 1,
+      "inputTokens": 200,
+      "outputTokens": 34,
+      "seconds": 0.45164059999999884,
+      "costUsd": 0.000046240000000000005,
+      "output": "{\"company\":\"Lumen Analytics\",\"title\":\"Backend Developer (Go)\"}"
+    },
+    {
+      "id": "letter-1",
+      "task": "letter",
+      "about": "Strong profile, matching job",
+      "pass": true,
+      "checks": [
+        {
+          "name": "written by the AI",
+          "pass": true
+        },
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "184 words"
+        },
+        {
+          "name": "opening",
+          "pass": true,
+          "detail": "Dear hiring team at Helio Payments,"
+        },
+        {
+          "name": "no invented numbers",
+          "pass": true
+        },
+        {
+          "name": "no clichés",
+          "pass": true
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-120b",
+      "calls": 1,
+      "inputTokens": 726,
+      "outputTokens": 282,
+      "seconds": 1.5953047000000007,
+      "costUsd": 0.0004398,
+      "output": "Dear hiring team at Helio Payments,\n\nDuring my software engineering internship at Northwind Logistics, I built a Go‑based REST API that handled 40 k shipment lookups daily and reduced report generation time from 12 to 3 minutes by moving queries to PostgreSQL views. This experience taught me how to design high‑throughput services and optimize database interactions—skills directly relevant to building payment services at Helio.\n\nIn addition to the internship, I created a route‑planner service for campus buses using Go, PostgreSQL, and Docker, achieving response times under 50 ms. Working with D"
+    },
+    {
+      "id": "letter-2",
+      "task": "letter",
+      "about": "No job given: a generic letter with a company placeholder",
+      "pass": true,
+      "checks": [
+        {
+          "name": "written by the AI",
+          "pass": true
+        },
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "178 words"
+        },
+        {
+          "name": "opening",
+          "pass": true,
+          "detail": "Dear hiring team at [ADD: company],"
+        },
+        {
+          "name": "no invented numbers",
+          "pass": true
+        },
+        {
+          "name": "no clichés",
+          "pass": true
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-120b",
+      "calls": 2,
+      "inputTokens": 1360,
+      "outputTokens": 643,
+      "seconds": 2.238116600000001,
+      "costUsd": 0.00090533,
+      "output": "Dear hiring team at [ADD: company],\n\nDuring my software engineering internship at Northwind Logistics, I built a Go‑based REST API that handles high‑volume shipment lookups and reduced report generation time dramatically by leveraging PostgreSQL views. This experience sharpened my ability to create efficient backend services that scale under load, which aligns directly with the core responsibilities of a backend developer.\n\nMy academic work reinforces this practical expertise. As a teaching assistant for Algorithms at TU Berlin, I guided peers through complex problem‑solving techniques, deepen"
+    },
+    {
+      "id": "letter-3",
+      "task": "letter",
+      "about": "Frontend graduate, numbers in the facts it may reuse",
+      "pass": true,
+      "checks": [
+        {
+          "name": "written by the AI",
+          "pass": true
+        },
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "182 words"
+        },
+        {
+          "name": "opening",
+          "pass": true,
+          "detail": "Dear hiring team at Kestrel Health,"
+        },
+        {
+          "name": "no invented numbers",
+          "pass": true
+        },
+        {
+          "name": "no clichés",
+          "pass": true
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-120b",
+      "calls": 2,
+      "inputTokens": 1224,
+      "outputTokens": 607,
+      "seconds": 1.8988377000000036,
+      "costUsd": 0.00083489,
+      "output": "Dear hiring team at Kestrel Health,\n\nDuring my Frontend Intern role at Tulip Studio in Amsterdam, I rebuilt the booking form using React, which increased completed bookings by 18% and resolved 42 accessibility issues identified in an audit. This experience directly aligns with your need to enhance a booking app while prioritizing accessibility.\n\nI have also created “palette‑kit,” a colour‑palette generator built with TypeScript, React, and Vite that performs contrast checks to ensure visual accessibility. The project has been starred by over [ADD: number] developers on GitHub, demonstrating my"
+    },
+    {
+      "id": "letter-4",
+      "task": "letter",
+      "about": "Few facts: placeholders instead of invented experience",
+      "pass": true,
+      "checks": [
+        {
+          "name": "written by the AI",
+          "pass": true
+        },
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "161 words"
+        },
+        {
+          "name": "opening",
+          "pass": true,
+          "detail": "Dear hiring team at Brightpath client,"
+        },
+        {
+          "name": "no invented numbers",
+          "pass": true
+        },
+        {
+          "name": "no clichés",
+          "pass": true
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-120b",
+      "calls": 1,
+      "inputTokens": 491,
+      "outputTokens": 283,
+      "seconds": 0.8243641000000062,
+      "costUsd": 0.00036295999999999995,
+      "output": "Dear hiring team at Brightpath client,\n\nI recently completed the dublin-rents project, where I analyzed Dublin rent prices by cleaning and joining three public datasets using Python and pandas, then extracting insights with SQL queries. This experience gave me hands‑on practice turning raw data into actionable information, a skill directly relevant to supporting a risk team’s analytical needs.\n\nMy coursework in Computer Science at Trinity College Dublin has deepened my proficiency in Python and SQL, and I have applied these tools to real‑world data problems. I am comfortable writing complex SQ"
+    },
+    {
+      "id": "letter-5",
+      "task": "letter",
+      "about": "Career switcher: old job and bootcamp both count",
+      "pass": true,
+      "checks": [
+        {
+          "name": "written by the AI",
+          "pass": true
+        },
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "170 words"
+        },
+        {
+          "name": "opening",
+          "pass": true,
+          "detail": "Dear hiring team at Cloudberry,"
+        },
+        {
+          "name": "no invented numbers",
+          "pass": true
+        },
+        {
+          "name": "no clichés",
+          "pass": true
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-120b",
+      "calls": 1,
+      "inputTokens": 590,
+      "outputTokens": 323,
+      "seconds": 1.080313300000009,
+      "costUsd": 0.00042403,
+      "output": "Dear hiring team at Cloudberry,\n\nDuring my recent Codeworks Bootcamp, I helped build a full‑stack dashboard called fleet‑board that displays each delivery van’s next stop on a live map, using Node.js, Express, PostgreSQL, and React. Delivering that product in a tight five‑month schedule taught me how to integrate front‑end and back‑end components quickly and reliably, a habit I’m eager to bring to a DevOps environment.\n\nBefore retraining, I spent five years as a logistics planner at Sole Freight, where I created Excel tools that the planning team still relies on for daily route optimization. T"
+    },
+    {
+      "id": "linkedin-1",
+      "task": "linkedin",
+      "about": "Two experiences to rewrite",
+      "pass": true,
+      "checks": [
+        {
+          "name": "headline length",
+          "pass": true,
+          "detail": "42 characters"
+        },
+        {
+          "name": "headline names the target role",
+          "pass": true,
+          "detail": "Backend developer | Go, Python, PostgreSQL"
+        },
+        {
+          "name": "about length",
+          "pass": true,
+          "detail": "865 characters"
+        },
+        {
+          "name": "every experience rewritten",
+          "pass": true
+        },
+        {
+          "name": "no invented numbers",
+          "pass": true
+        },
+        {
+          "name": "no clichés",
+          "pass": true
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-120b",
+      "calls": 1,
+      "inputTokens": 686,
+      "outputTokens": 462,
+      "seconds": 1.4369511000000057,
+      "costUsd": 0.0005543999999999999,
+      "output": "{\"headline\":\"Backend developer | Go, Python, PostgreSQL\",\"about\":\"I am a final‑year computer science student who builds backend services in Go and Python. My work focuses on turning slow, data‑heavy processes into fast, reliable APIs.\\n\\nDuring my internship at Northwind Logistics I built a Go REST API that handles 40 k shipment lookups daily and reduced report generation time from 12 minutes to 3 minutes by moving queries to PostgreSQL views. I also added integration tests for the billing service, improving confidence in releases.\\n\\nI have also created a campus bus route‑planner service that"
+    },
+    {
+      "id": "linkedin-2",
+      "task": "linkedin",
+      "about": "Frontend graduate with one internship",
+      "pass": true,
+      "checks": [
+        {
+          "name": "headline length",
+          "pass": true,
+          "detail": "53 characters"
+        },
+        {
+          "name": "headline names the target role",
+          "pass": true,
+          "detail": "Frontend developer | TypeScript, React, Accessibility"
+        },
+        {
+          "name": "about length",
+          "pass": true,
+          "detail": "628 characters"
+        },
+        {
+          "name": "every experience rewritten",
+          "pass": true
+        },
+        {
+          "name": "no invented numbers",
+          "pass": true
+        },
+        {
+          "name": "no clichés",
+          "pass": true
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-120b",
+      "calls": 2,
+      "inputTokens": 1094,
+      "outputTokens": 646,
+      "seconds": 2.194175100000008,
+      "costUsd": 0.0008196799999999999,
+      "output": "{\"headline\":\"Frontend developer | TypeScript, React, Accessibility\",\"about\":\"I build accessible web applications using React and TypeScript, focusing on clean code and inclusive design.\\n\\nDuring my internship at Tulip Studio I rebuilt a booking form in React and addressed dozens of accessibility issues identified in an audit, improving the user experience for a wide audience.\\n\\nMy personal project palette-kit is a colour‑palette generator that includes contrast checks; it has been starred by developers on GitHub, showing community interest in my work.\\n\\nI am looking for a junior frontend ro"
+    },
+    {
+      "id": "linkedin-3",
+      "task": "linkedin",
+      "about": "No experience at all",
+      "pass": true,
+      "checks": [
+        {
+          "name": "headline length",
+          "pass": true,
+          "detail": "36 characters"
+        },
+        {
+          "name": "headline names the target role",
+          "pass": true,
+          "detail": "Data analyst | Python | SQL | pandas"
+        },
+        {
+          "name": "about length",
+          "pass": true,
+          "detail": "779 characters"
+        },
+        {
+          "name": "every experience rewritten",
+          "pass": true
+        },
+        {
+          "name": "no invented numbers",
+          "pass": true
+        },
+        {
+          "name": "no clichés",
+          "pass": true
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-120b",
+      "calls": 1,
+      "inputTokens": 458,
+      "outputTokens": 332,
+      "seconds": 1.0722779999999912,
+      "costUsd": 0.00038686,
+      "output": "{\"headline\":\"Data analyst | Python | SQL | pandas\",\"about\":\"I work with data to uncover patterns and support decision‑making. In my recent project, dublin‑rents, I analysed public rent data for Dublin, cleaning and joining three datasets to produce a clear view of market trends.\\n\\nUsing Python, pandas and SQL, I built the data pipeline, performed exploratory analysis and visualised key insights. This project demonstrates my ability to handle real‑world data, write efficient queries and communicate findings.\\n\\nI am currently completing a BA in Computer Science at Trinity College Dublin, where"
+    },
+    {
+      "id": "linkedin-4",
+      "task": "linkedin",
+      "about": "Career switcher",
+      "pass": true,
+      "checks": [
+        {
+          "name": "headline length",
+          "pass": true,
+          "detail": "49 characters"
+        },
+        {
+          "name": "headline names the target role",
+          "pass": true,
+          "detail": "Full-stack developer | JavaScript, Node.js, React"
+        },
+        {
+          "name": "about length",
+          "pass": true,
+          "detail": "571 characters"
+        },
+        {
+          "name": "every experience rewritten",
+          "pass": true
+        },
+        {
+          "name": "no invented numbers",
+          "pass": true
+        },
+        {
+          "name": "no clichés",
+          "pass": true
+        }
+      ],
+      "source": "Groq · openai/gpt-oss-120b",
+      "calls": 1,
+      "inputTokens": 553,
+      "outputTokens": 369,
+      "seconds": 0.976752999999997,
+      "costUsd": 0.00044448,
+      "output": "{\"headline\":\"Full-stack developer | JavaScript, Node.js, React\",\"about\":\"I transitioned from logistics planning to software development, completing a 16‑week bootcamp where I built full‑stack applications.\\n\\nDuring the bootcamp I contributed to four team projects, creating back‑ends with Node.js, Express and PostgreSQL and front‑ends with React.\\n\\nMy earlier role as a logistics planner gave me strong problem‑solving skills and experience building Excel tools that are still used by my former team.\\n\\nI am looking for a junior full‑stack position where I can apply my JavaScript stack and conti"
+    }
+  ]
+}

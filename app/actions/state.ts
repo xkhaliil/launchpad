@@ -5,6 +5,7 @@ import { NotSignedIn, requireUser } from "@/lib/server/auth";
 import { finishesOnboarding, sendWelcome } from "@/lib/server/email/lifecycle";
 import { portfolioTag } from "@/lib/server/portfolio-slug";
 import { SaveError, saveState } from "@/lib/server/state";
+import { startTimer } from "@/lib/server/timing";
 import type { AppState } from "@/lib/state/types";
 
 export type SaveResult =
@@ -13,6 +14,15 @@ export type SaveResult =
 
 /** Saves the slices that changed (see SAVABLE in lib/state/types.ts). */
 export async function saveAppState(patch: unknown): Promise<SaveResult> {
+  // Timed for the service level objectives (lib/core/slo.ts): a refused
+  // change or a signed-out student is not the server failing.
+  const timer = startTimer("state.save");
+  const result = await save(patch);
+  timer.stop(result.ok || !result.retry);
+  return result;
+}
+
+async function save(patch: unknown): Promise<SaveResult> {
   try {
     const user = await requireUser();
     const welcome = await finishesOnboarding(user, patch);

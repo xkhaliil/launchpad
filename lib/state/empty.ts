@@ -67,5 +67,6 @@ export function emptyState(email = ""): AppState {
       cancelAtPeriodEnd: false,
     },
     history: [],
+    experiments: { onboardingLength: "control" },
   };
 }

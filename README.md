@@ -23,6 +23,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run lint`          | Run ESLint                                              |
 | `npm run typecheck`     | Generate route types and run `tsc --noEmit`             |
 | `npm test`              | Run unit tests with Vitest                              |
+| `npm run evals`         | Run the AI evals (real requests; see AI evals)          |
 | `npm run format`        | Format all files with Prettier                          |
 | `npm run format:check`  | Check formatting without writing (used by CI)           |
 | `npm run db:deploy`     | Apply the database migrations (`prisma migrate deploy`) |
@@ -43,6 +44,10 @@ Open [http://localhost:3000](http://localhost:3000).
 - **AI:** free providers first (Groq, then Cloudflare), or the student's own
   key; templates when none answers (`lib/server/ai/`).
 - **Payments and email:** Stripe (Pro) and Resend.
+- **Analytics and monitoring:** PostHog events (only after the visitor agrees),
+  error tracking and AI traces; server timings for the service level
+  objectives (`lib/core/slo.ts`); an A/B test on onboarding
+  (`lib/core/experiments.ts`). The admin panel shows all three.
 
 ## Deploying to Vercel
 
@@ -74,6 +79,7 @@ from are in `.env.example`.
 | `RESEND_API_KEY`, `EMAIL_FROM`                               | Email   | `EMAIL_FROM` on a domain verified in Resend.                                                |
 | `GROQ_API_KEY`, `CLOUDFLARE_*`                               | AI      | Without them, drafts come from templates.                                                   |
 | `NEXT_PUBLIC_POSTHOG_*`                                      | No      | Analytics.                                                                                  |
+| `EXPERIMENT_ONBOARDING_LENGTH`                               | No      | The onboarding A/B test: empty or `split` runs it, `off`, `control` or `short` stops it.    |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET` | Admin   | The same values as in `.env.local` (see Admin panel).                                       |
 | `DIRECT_URL`, `DATABASE_CA_CERT`                             | No      | Migrations run from your computer (step 3).                                                 |
 
@@ -132,6 +138,26 @@ from students' accounts.
   5 wrong passwords from one address (or 50 overall) in 15 minutes, signing
   in pauses; every attempt is in Activity → Admin sign-ins. Use a long
   passphrase in production.
+
+## Experiments, service levels and AI evals
+
+- **A/B test:** new accounts (from 17 December 2026) are split 50/50 between
+  the 6-step onboarding and a 4-step one without Education and GitHub. The
+  variant comes from a hash of the account id, so it never changes, and the
+  server sends it with the app state. Admin → Experiments shows the share
+  that finished onboarding per variant, two guardrails and whether the gap
+  is more than chance. The flag `EXPERIMENT_ONBOARDING_LENGTH` stops the
+  test or rolls one variant out to everyone.
+- **Service levels:** opening the app and saving answer within 1 s for 95%
+  of requests, 99.5% succeed; AI drafts within 20 s for 95%, 98% succeed.
+  The server times each request after answering (table `request_metrics`,
+  no user data, kept 30 days); Admin → System compares the last 7 days with
+  the targets. Errors are tracked in PostHog.
+- **AI evals:** `npm run evals` runs 15 cases (reading job ads, cover
+  letters, LinkedIn texts) against the free AI, grades each with code
+  checks taken from the prompts' rules, and writes `evals/RESULTS.md` with
+  the pass rate, latency and the cost of one request at list price. It
+  needs the AI keys in `.env.local` and is not part of `npm test`.
 
 ## Git hooks
 
